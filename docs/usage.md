@@ -313,7 +313,10 @@ Surfaces only reach level, mute, solo and pan. Gain, phantom power and the switc
 The same surface can also run Logic Pro. For each surface the app opens a virtual MIDI port, **StudioLive Bridge** (**StudioLive Bridge XT** for an extender), that Logic uses as its Mackie Control:
 
 1. In Logic, remove any Mackie Control that points at the surface itself (**Control Surfaces ▸ Setup**). Logic and the app must not both open it.
-2. **New ▸ Install ▸ Mackie Control**, then set its input and output ports to **StudioLive Bridge**.
+2. **New ▸ Install ▸ Mackie Control** (the plain one, not XT or C4), then set its input and output ports to **StudioLive Bridge**.
+3. Stop Logic hearing the surface directly: in **Settings ▸ MIDI ▸ Inputs**, untick the surface's own ports (for the iCON P1-M, *iCON P1-M Port 1-4*). Otherwise every button also plays a note on the selected instrument track.
+
+If Logic's automatic control surface installation is on, it may already have added devices on the bridge port. Delete everything in **Control Surfaces ▸ Setup** that uses **StudioLive Bridge** except the one Mackie Control.
 
 Both run at once, split by control group. You choose in the MIDI panel which groups the console gets and which Logic gets:
 
