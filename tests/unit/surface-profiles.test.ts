@@ -1,4 +1,4 @@
-import { profileForPort, findOutputFor } from '../../src/main/surfaces/surface-profiles';
+import { profileForPort, findOutputFor, siblingOutput } from '../../src/main/surfaces/surface-profiles';
 
 describe('profileForPort', () => {
   const id = (name: string) => profileForPort(name)?.id ?? null;
@@ -62,5 +62,13 @@ describe('findOutputFor', () => {
 
   it('returns null rather than guessing at an unrelated port', () => {
     expect(findOutputFor('X-Touch', ['X-Touch-Ext'])).toBeNull();
+  });
+});
+
+describe('siblingOutput', () => {
+  it("finds a multi-port device's other ports on each OS", () => {
+    expect(siblingOutput('iCON P1-M Port 1', 4, ['iCON P1-M Port 1', 'iCON P1-M Port 4'])).toBe('iCON P1-M Port 4');
+    expect(siblingOutput('iCON P1-M', 4, ['iCON P1-M', 'MIDIOUT2 (iCON P1-M)', 'MIDIOUT4 (iCON P1-M)'])).toBe('MIDIOUT4 (iCON P1-M)');
+    expect(siblingOutput('iCON P1-M Port 1', 4, ['iCON P1-X Port 4'])).toBeNull();
   });
 });

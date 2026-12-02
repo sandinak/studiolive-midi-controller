@@ -257,6 +257,52 @@ describe('SurfaceManager', () => {
       expect(sent(pDaw)).toEqual([['noteon', { channel: 0, note: 0x2a, velocity: 127 }]]);
     });
 
+    it("names the P1-M's layer buttons on attach, over its fourth port, paced like iMap", () => {
+      jest.useFakeTimers();
+      try {
+        mgr.closeAll();
+        opened.inputs.length = 0; opened.outputs.length = 0;
+        mock.__setMockInputs(['iCON P1-M Port 1']);
+        mock.__setMockOutputs(['iCON P1-M Port 1', 'iCON P1-M Port 4']);
+        mgr = new SurfaceManager(mixer(calls));
+        mgr.poll();
+        const p4 = opened.outputs.find(o => o.name === 'iCON P1-M Port 4');
+        expect(p4.send).toHaveBeenCalledTimes(1);
+        jest.advanceTimersByTime(1000);
+        const sent4 = p4.send.mock.calls;
+        expect(sent4).toHaveLength(21);
+        const labels = sent4.filter((c: any[]) => c[0] === 'sysex' && c[1][5] === 0x26).map((c: any[]) => String.fromCharCode(...c[1])).join('');
+        expect(labels).toContain('  Desk   Inputs ');
+        expect(labels).toContain(' All to  Logic  ');
+        // The Mackie port gets none of it.
+        const p1 = opened.outputs.find(o => o.name === 'iCON P1-M Port 1');
+        expect(p1.send.mock.calls.some((c: any[]) => c[0] === 'sysex' && c[1][1] === 0x1d)).toBe(false);
+        mgr.closeAll();
+        expect(p4.closed).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('abandons a label write when the P1-M is unplugged mid-way', () => {
+      jest.useFakeTimers();
+      try {
+        mgr.closeAll();
+        opened.inputs.length = 0; opened.outputs.length = 0;
+        mock.__setMockInputs(['iCON P1-M Port 1']);
+        mock.__setMockOutputs(['iCON P1-M Port 1', 'iCON P1-M Port 4']);
+        mgr = new SurfaceManager(mixer(calls));
+        mgr.poll();
+        const p4 = opened.outputs.find(o => o.name === 'iCON P1-M Port 4');
+        mock.__setMockInputs([]);
+        mgr.poll();
+        jest.advanceTimersByTime(1000);
+        expect(p4.send).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('can run with the DAW link off', () => {
       mgr.closeAll();
       opened.inputs.length = 0; opened.outputs.length = 0;

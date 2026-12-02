@@ -12,7 +12,8 @@
 import * as easymidi from 'easymidi';
 import { EventEmitter } from 'events';
 import { McuController, layerNotesFor, type SurfaceMixer } from './mcu-controller';
-import { profileForPort, findOutputFor, type SurfaceProfile } from './surface-profiles';
+import { profileForPort, findOutputFor, siblingOutput, type SurfaceProfile } from './surface-profiles';
+import { p1mLayoutWrite } from './icon-p1m-labels';
 import { encodeLed, type RawMidi } from './mcu-protocol';
 import {
   DEFAULT_ASSIGNMENT,
@@ -71,7 +72,13 @@ interface OpenPort {
   output: easymidi.Output | null;
   active: boolean;
   daw: DawEnd | null;
+  /** The P1-M's fourth port while its screen labels are being written. */
+  labelOut?: easymidi.Output | null;
+  labelTimer?: ReturnType<typeof setTimeout> | null;
 }
+
+/** Gap between the messages of a screen-label write, as iMap paces them. */
+export const LABEL_GAP_MS = 10;
 
 /** easymidi's own event names for everything either side may send. */
 const EVENTS = ['noteon', 'noteoff', 'cc', 'pitch', 'sysex', 'channel aftertouch'] as const;
@@ -292,6 +299,12 @@ export class SurfaceManager extends EventEmitter {
     }
 
     const port: OpenPort = { name, profile, input, output, active: !profile.dualMode, daw: null };
+    if (profile.screenLabels) {
+      const labelName = siblingOutput(name, 4, outputs);
+      if (labelName) {
+        try { port.labelOut = new easymidi.Output(labelName); } catch { port.labelOut = null; }
+      }
+    }
     this.ports.set(name, port);
     if (this.dawLink) port.daw = this.openDawEnd(port);
 
@@ -418,13 +431,37 @@ export class SurfaceManager extends EventEmitter {
         if (g !== 'handshake' && this.owner(g) === 'daw') this.toSurface(port, msg);
       }
     }
+    this.writeScreenLabels(port);
+  }
+
+  /**
+   * Name the P1-M's layer buttons for the console. The device forgets them
+   * when powered off, so this runs on every attach. Paced like iMap, and
+   * abandoned if the surface goes away mid-write.
+   */
+  private writeScreenLabels(port: OpenPort): void {
+    const out = port.labelOut;
+    if (!out || port.profile.screenLabels !== 'icon-p1m') return;
+    const queue = p1mLayoutWrite();
+    const next = () => {
+      port.labelTimer = null;
+      const m = queue.shift();
+      if (!m || this.ports.get(port.name) !== port) return;
+      try {
+        if (m[0] === 0xf0) out.send('sysex' as any, m as any);
+        else if ((m[0] & 0xf0) === 0xe0) out.send('pitch' as any, { channel: m[0] & 0x0f, value: m[1] | (m[2] << 7) } as any);
+      } catch { return; }
+      port.labelTimer = setTimeout(next, LABEL_GAP_MS);
+    };
+    next();
   }
 
   private close(name: string): void {
     const port = this.ports.get(name);
     if (!port) return;
     this.controller.removeUnit(name);
-    for (const c of [port.input, port.output, port.daw?.input, port.daw?.output]) {
+    if (port.labelTimer) clearTimeout(port.labelTimer);
+    for (const c of [port.input, port.output, port.daw?.input, port.daw?.output, port.labelOut]) {
       try { c?.close(); } catch { /* already gone */ }
     }
     this.ports.delete(name);
