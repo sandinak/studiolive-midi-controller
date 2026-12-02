@@ -281,6 +281,57 @@ Touches map onto the fader strip directly:
 
 If nothing happens, check that UDP 3333 isn't firewalled and that no other app is holding the port — it's a common default. On a conflict the app logs a warning at startup and runs without touch support.
 
+## Control Surfaces (Mackie Control)
+
+A DAW control surface that speaks **Mackie Control** drives the console with no mapping at all. Plug it in and, within a few seconds, the app recognises it by its MIDI port name and takes it over. The faders move to the console's levels, the mute and solo LEDs follow the console, and the scribble strips show channel names. An X-Touch also shows channel colours.
+
+| Surface | Notes |
+|---|---|
+| Behringer X-Touch | MC mode: hold SELECT 1 while powering on, choose *MC Std*, interface USB |
+| Behringer X-Touch Extender | Same setup. Its strips follow the main unit's: 9-16 beside an X-Touch |
+| iCON P1-M, P1-Nano, Platform M+ | Mackie Control mode |
+| iCON P1-X, Platform X+ | Extenders, laid out after the main unit |
+| X-Touch Compact, X-Touch Mini, BCF2000 | Their Mackie modes. Each also has an ordinary MIDI mode under the same port name, so it shows as *waiting* until the first fader moves as a Mackie fader |
+| Anything whose port is named Mackie Control | Treated as a main unit, or as an extender if the name says XT |
+
+| Control | Does |
+|---|---|
+| Fader | Channel level, on the same linear travel as the app's faders |
+| Master fader | Main L/R |
+| V-Pot | Pan. Push to centre |
+| MUTE / SOLO | Toggle. LEDs show what the console reports, not what was pressed |
+| BANK ◀ ▶ | Move every strip by a bank (8, or 16 with an extender) |
+| CHANNEL ◀ ▶ | Move by one channel |
+| INPUTS / AUX / BUSSES / OUTPUTS / AUDIO TRACKS / USER, or F1-F6 | Layer: inputs, aux mixes, FX buses, subgroups, FX returns, DCAs. The two-letter display shows which (IN, AU, FX, SU, FR, DC) |
+
+The top row of the LCD carries the channel name and the bottom row its number, which briefly shows the level or pan while you change it. The surface's meters follow the input signals on the inputs layer. Layers the console doesn't have (subgroups on a 16R, say) are skipped. Strips past the last channel go dark.
+
+Surfaces only reach level, mute, solo and pan. Gain, phantom power and the switches Run Mode locks are out of their reach.
+
+### One surface for the console and Logic
+
+The same surface can also run Logic Pro. For each surface the app opens a virtual MIDI port, **StudioLive Bridge** (**StudioLive Bridge XT** for an extender), that Logic uses as its Mackie Control:
+
+1. In Logic, remove any Mackie Control that points at the surface itself (**Control Surfaces ▸ Setup**). Logic and the app must not both open it.
+2. **New ▸ Install ▸ Mackie Control**, then set its input and output ports to **StudioLive Bridge**.
+
+Both run at once, split by control group. You choose in the MIDI panel which groups the console gets and which Logic gets:
+
+| Group | Default | Contains |
+|---|---|---|
+| Faders & strips | Console | faders, touch, V-Pots, MUTE, SOLO, BANK/CHANNEL, layer keys, and the LCD, rings and meters |
+| Master fader | Console (Main L/R) | the master fader |
+| Select | Logic | SELECT 1-8 and their LEDs |
+| Rec arm | Logic | REC 1-8 and their LEDs |
+| Transport | Logic, always | play, stop, record, rewind, forward, cycle, markers, cursor keys, jog wheel, timecode |
+| Everything else | Logic, always | F-keys, automation, FLIP, and any button the console doesn't use |
+
+So with the defaults the faders mix the 32R while PLAY and the jog wheel run Logic, and REC arms Logic's tracks. **GLOBAL VIEW**, or *Everything to Logic for now* in the panel, temporarily hands the whole surface to Logic; its LED is lit while that's on. The assignment is saved in the profile.
+
+Logic keeps drawing while the surface shows the console, and the app keeps a copy of what it drew. Flipping back puts Logic's faders, LEDs and scribble strips back immediately. Virtual MIDI ports need macOS or Linux; on Windows a surface is console-only.
+
+The **MIDI** connection panel lists each surface and what it is showing. To map a surface by hand instead, click **Connect** on it in the MIDI inputs list: it then behaves like any MIDI device, and **Disconnect** hands it back. Untick **Automap** to leave every surface alone; that choice is saved in the profile.
+
 ## Profiles
 
 Profiles are saved as JSON in:
@@ -297,6 +348,7 @@ Each profile stores:
 - DCA group colors
 - Channel level display preference and peak hold
 - Fader stacking and fader filter state
+- Whether control surfaces are automapped
 - All channel mappings
 - MIDI feedback enabled/disabled
 

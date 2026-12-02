@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Control surface automapping (Mackie Control).** Plug in a Behringer X-Touch, X-Touch Extender, iCON P1-M (verified on the hardware: every strip control, bank and transport button decoded as expected), P1-X, P1-Nano or Platform M+/X+ and it drives the console with no mapping. An X-Touch Compact, X-Touch Mini or BCF2000 in Mackie mode works too. The surface is recognised by its MIDI port name and hot-plugged from the existing reconnect loop. Faders set channel levels, the master fader sets Main, V-Pots pan, or set the stereo width on a linked pair, as the console's own pan knob does (push to centre), and MUTE/SOLO toggle. BANK and CHANNEL move the strips, and the global-view row or F1-F6 picks the layer: inputs, aux mixes, FX buses, subgroups, FX returns or DCAs. Feedback follows the console:
+  - motor faders, held off while a fader is touched and for an echo window after the surface's own move, so surfaces without touch sense don't fight the hand;
+  - mute and solo LEDs, and V-Pot pan rings;
+  - channel names on the LCD, with the level or pan shown briefly while it changes;
+  - channel colours on X-Touch scribble strips;
+  - input meters, and the layer on the two-character display.
+
+  Extenders lay out after the main unit and bank with it. Devices that have an ordinary MIDI mode under the same port name (Compact, Mini, BCF2000) wait until a fader arrives as pitch bend, so a unit in standard mode is never misread. A port the user connects as a MIDI device is left to their hand mappings, and the start-up fallback no longer picks a surface as the default MIDI device. Surfaces go through the same volume throttle, stereo-link and toggle debounce as mapped MIDI, and cannot reach gain, phantom or any Run-mode-locked switch. The automap switch lives in the MIDI connection panel and is saved in the profile. Tested against the protocol, against the easymidi mock, and through virtual CoreMIDI ports. Verified on the 32R through a virtual X-Touch: names on the LCD, motors at the console's levels, fader, mute and pan written and echoed back.
+- **One surface for the console and Logic, at the same time.** Each surface gets a virtual MIDI port pair, *StudioLive Bridge*, that Logic installs as its Mackie Control. Controls are then routed by group, so both run together. By default the faders, strips and master fader drive the StudioLive, while select, rec arm, transport, jog, timecode and every button the console doesn't use go to Logic. The faders and master can each be given to Logic instead, from the MIDI panel, and the choice is saved in the profile. GLOBAL VIEW, or a checkbox in the panel, temporarily hands the whole surface to Logic. What Logic draws on parts it doesn't currently own is kept and put back the moment it gets them. The bridge answers the Mackie handshake itself, on both sides: as host to the surface and as surface to Logic. Without that, an iCON P1-M whose host doesn't answer stops sending its faders and buttons, which is what a bridge waiting on a Logic that isn't running would do. Logic's faders-down, LEDs-off and reset commands only reach the parts of the surface Logic owns. **Verified end to end on an iCON P1-M with the 32R:** fader, mute, V-Pot and bank on the console, and PLAY into the Logic port, from 98 messages with none lost; the console was restored afterwards.
+- **PreSonus FaderPort 2** as a one-strip surface. Units with fewer than eight strips lay out and bank correctly beside the others.
+
 ## [1.9.0] - 2026-10-15
 
 ### Security

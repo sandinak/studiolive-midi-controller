@@ -1,0 +1,113 @@
+// Which MIDI ports are Mackie Control surfaces, and what each one has.
+//
+// Matching is on the port name the OS reports, with case and punctuation
+// ignored ("X-TOUCH_EXT", "X-Touch-Ext 1", "MIDIIN2 (X-Touch-Ext)" all reduce
+// to the same thing). The first profile that matches wins, so the more
+// specific names come first.
+
+import type { McuDeviceId } from './mcu-protocol';
+
+export interface SurfaceProfile {
+  id: string;
+  /** Shown in the UI and the log. */
+  label: string;
+  /** Tested against the port name with everything but [a-z0-9] removed. */
+  match: RegExp;
+  /** Sysex id for LCD writes: 0x14 main, 0x15 extender. */
+  deviceId: McuDeviceId;
+  /** An extender carries strips only: no master fader, no bank buttons of its own. */
+  extender: boolean;
+  /** Has the 2 x 56 character LCD (or a screen that takes the same sysex). */
+  lcd: boolean;
+  /** Takes the Behringer scribble-strip colour sysex. */
+  xtouchColors: boolean;
+  /**
+   * The device has a non-Mackie mode with the same port name, where CC 16-23
+   * are ordinary knobs. Such a surface is only taken over once it sends a
+   * fader as pitch bend, which nothing in its standard mode does.
+   */
+  dualMode: boolean;
+  /** Channel strips on the unit when not 8. */
+  strips?: number;
+}
+
+const MAIN = 0x14 as const;
+const EXT = 0x15 as const;
+
+export const SURFACE_PROFILES: SurfaceProfile[] = [
+  // ---- Behringer -----------------------------------------------------------
+  { id: 'xtouch-ext', label: 'Behringer X-Touch Extender', match: /xtouch.?ext/,
+    deviceId: EXT, extender: true, lcd: true, xtouchColors: true, dualMode: false },
+  { id: 'xtouch-compact', label: 'Behringer X-Touch Compact (MC mode)', match: /xtouchcompact/,
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
+  { id: 'xtouch-mini', label: 'Behringer X-Touch Mini (MC mode)', match: /xtouchmini/,
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
+  { id: 'xtouch', label: 'Behringer X-Touch', match: /xtouch/,
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: true, dualMode: false },
+  { id: 'bcf2000', label: 'Behringer BCF2000 (Mackie emulation)', match: /bcf2000/,
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
+
+  // ---- iCON Pro Audio --------------------------------------------------------
+  // P1-X and Platform X+ are the extenders; P1-M, P1-Nano and Platform M+ are mains.
+  { id: 'icon-p1x', label: 'iCON P1-X', match: /p1x/,
+    deviceId: EXT, extender: true, lcd: true, xtouchColors: false, dualMode: false },
+  { id: 'icon-platform-x', label: 'iCON Platform X+', match: /platformx/,
+    deviceId: EXT, extender: true, lcd: true, xtouchColors: false, dualMode: false },
+  { id: 'icon-p1m', label: 'iCON P1-M', match: /p1m/,
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
+  { id: 'icon-p1nano', label: 'iCON P1-Nano', match: /p1nano/,
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
+  { id: 'icon-platform-m', label: 'iCON Platform M+', match: /platformm/,
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
+
+  // ---- PreSonus -------------------------------------------------------------
+  // FaderPort 2 (2018): one Mackie-style strip, no display. Its port is "PreSonus FP2".
+  { id: 'faderport2', label: 'PreSonus FaderPort 2', match: /presonusfp2|faderport2/,
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: false, strips: 1 },
+
+  // ---- Anything that says what it is ------------------------------------------
+  { id: 'mcu-xt', label: 'Mackie Control extender', match: /mackiecontrolxt|mcuxt|mackiecontrolextender/,
+    deviceId: EXT, extender: true, lcd: true, xtouchColors: false, dualMode: false },
+  { id: 'mcu', label: 'Mackie Control', match: /mackiecontrol|mcupro|^mcu/,
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
+];
+
+/** Reduce a port name to the form the profiles match against. */
+export function normalizePortName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Ports a surface exposes that are not its control port. iCON and Behringer
+ * units on Windows show "MIDIIN2 (...)" / "MIDIOUT2 (...)" for a DIN thru;
+ * attaching to that would be a second, silent copy of the same surface.
+ */
+function isSecondaryPort(name: string): boolean {
+  return /^midi(in|out)[2-9]\b/i.test(name.trim()) || /\bport\s*[2-9]\s*$/i.test(name.trim());
+}
+
+export function profileForPort(name: string): SurfaceProfile | null {
+  if (isSecondaryPort(name)) return null;
+  const norm = normalizePortName(name);
+  return SURFACE_PROFILES.find(p => p.match.test(norm)) ?? null;
+}
+
+/**
+ * The output port to pair with an input port. Same name first (macOS, Linux
+ * ALSA), then the usual In/Out swaps, then any output with the same
+ * normalised name once "in"/"out" words are dropped.
+ */
+export function findOutputFor(inputName: string, outputs: string[]): string | null {
+  if (outputs.includes(inputName)) return inputName;
+  const swaps: [RegExp, string][] = [
+    [/\bOut\b/, 'In'], [/\bOUT\b/, 'IN'], [/\bout\b/, 'in'],
+    [/MIDIIN/i, 'MIDIOUT'],
+  ];
+  for (const [re, rep] of swaps) {
+    const candidate = inputName.replace(re, rep);
+    if (candidate !== inputName && outputs.includes(candidate)) return candidate;
+  }
+  const stem = (s: string) => normalizePortName(s.replace(/\b(midi\s*)?(in|out)(put)?\b/gi, ''));
+  const want = stem(inputName);
+  return outputs.find(o => stem(o) === want) ?? null;
+}

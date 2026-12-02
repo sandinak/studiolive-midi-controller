@@ -75,6 +75,9 @@ export interface MappingPreset {
   levelVisibility?: 'none' | 'indicator' | 'meter';  // Channel level display mode
   peakHold?: boolean;  // Peak hold for meter mode
   faderStacking?: boolean;  // Stack faders in rows when >16 channels
+  controlSurfaces?: boolean;  // Automap Mackie Control surfaces (absent = on)
+  /** Which surface control groups go to the console and which to the DAW (absent = defaults). */
+  surfaceAssignment?: Partial<Record<'strips' | 'master' | 'select' | 'rec', 'console' | 'daw'>>;
   mappings: MidiMapping[];
 }
 

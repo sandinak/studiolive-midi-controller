@@ -2285,6 +2285,29 @@
   <div id="midi-select-modal" class="modal">
     <div class="modal-content">
       <h2>🎹 MIDI Connection</h2>
+      <div id="control-surfaces-panel" class="mixer-list" style="margin-bottom:12px">
+        <div class="midi-section-header" style="display:flex;align-items:center;justify-content:space-between">
+          <span>Control Surfaces (Mackie Control)</span>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:normal;font-size:0.8rem">
+            <input type="checkbox" id="control-surfaces-enabled" style="width:16px;height:16px;cursor:pointer" />
+            Automap
+          </label>
+        </div>
+        <div id="control-surfaces-mode" style="display:none;flex-direction:column;gap:6px;margin:6px 0;font-size:0.8rem">
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+            <label>Faders &amp; strips<select class="surface-assign" data-group="strips"><option value="console">Console</option><option value="daw">Logic</option></select></label>
+            <label>Master fader<select class="surface-assign" data-group="master"><option value="console">Console (Main)</option><option value="daw">Logic</option></select></label>
+            <label>Select<select class="surface-assign" data-group="select"><option value="daw">Logic</option><option value="console">Unused</option></select></label>
+            <label>Rec arm<select class="surface-assign" data-group="rec"><option value="daw">Logic</option><option value="console">Unused</option></select></label>
+          </div>
+          <div style="color:#888">Transport, jog, timecode and every other button go to Logic.</div>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="surface-all-daw" style="width:16px;height:16px" />
+            Everything to Logic for now (also GLOBAL VIEW on the surface)
+          </label>
+        </div>
+        <div id="control-surfaces-list"><div class="empty-state">No control surface found.</div></div>
+      </div>
       <div id="midi-devices-list" class="mixer-list">
         <div class="empty-state">Loading MIDI devices...</div>
       </div>
@@ -2517,6 +2540,7 @@
         <button class="btn help-tab" onclick="showHelpSection('modes')">Edit &amp; Run Mode</button>
         <button class="btn help-tab" onclick="showHelpSection('mute-groups')">Mute Groups</button>
         <button class="btn help-tab" onclick="showHelpSection('touch')">Touch (TUIO)</button>
+        <button class="btn help-tab" onclick="showHelpSection('surfaces')">Control Surfaces</button>
         <button class="btn help-tab" onclick="showHelpSection('presets')">Presets</button>
         <button class="btn help-tab" onclick="showHelpSection('troubleshooting')">Troubleshooting</button>
       </div>
@@ -3145,6 +3169,33 @@
         <h3>Toggle Behavior</h3>
         <p>Each press toggles the group — if it's off, it turns on (muting the channels); if it's on, it turns off (unmuting). The app debounces rapid button presses to prevent double-toggling.</p>
       `,
+      'surfaces': `
+        <h2>Control Surfaces (Mackie Control)</h2>
+        <p>A motorised DAW controller drives the console with no mapping at all. Plug it in and the app recognises it by name, takes it over, and draws the mix on it: faders move to the console's levels, mute and solo LEDs follow, and the scribble strips show channel names (and colours, on an X-Touch).</p>
+        <h3>Recognised surfaces</h3>
+        <ul>
+          <li><strong>Behringer X-Touch</strong> and <strong>X-Touch Extender</strong>, set to MC mode (hold SELECT 1 at power-on, choose <em>MC Std</em>, USB).</li>
+          <li><strong>iCON P1-M</strong>, <strong>P1-Nano</strong>, <strong>Platform M+</strong>, and the <strong>P1-X / Platform X+</strong> extenders, in Mackie Control mode.</li>
+          <li><strong>X-Touch Compact</strong>, <strong>X-Touch Mini</strong> and <strong>BCF2000</strong> in their Mackie modes. These have a second, ordinary MIDI mode under the same name, so they show as <em>waiting</em> until the first fader moves.</li>
+          <li>Anything whose port calls itself Mackie Control.</li>
+        </ul>
+        <h3>What the controls do</h3>
+        <ul>
+          <li><strong>Faders</strong>: channel level. The <strong>master</strong> fader is Main L/R.</li>
+          <li><strong>V-Pots</strong>: pan. Push to centre.</li>
+          <li><strong>MUTE / SOLO</strong>: toggle. The LEDs show what the console reports.</li>
+          <li><strong>BANK &lt; &gt;</strong>: move all strips by a bank. <strong>CHANNEL &lt; &gt;</strong>: by one.</li>
+          <li><strong>Layers</strong>: INPUTS (or F1) inputs, AUX (F2) aux mixes, BUSSES (F3) FX buses, OUTPUTS (F4) subgroups, AUDIO TRACKS (F5) FX returns, USER (F6) DCAs. The two-letter display shows which.</li>
+        </ul>
+        <p>An extender sits after the main unit: an X-Touch and an Extender together are strips 1-16, and BANK moves sixteen at a time.</p>
+        <div class="help-tip">Surfaces cannot reach gain, phantom power or any switch Run Mode locks.</div>
+        <h3>One surface for the console and Logic</h3>
+        <p>Each surface also appears to Logic as <strong>StudioLive Bridge</strong>. In Logic choose <em>Control Surfaces ▸ Setup ▸ New ▸ Install ▸ Mackie Control</em> and set both its ports to StudioLive Bridge. Remove any Mackie Control that points at the surface directly.</p>
+        <p>Both then run at once. By default the faders, strips and master fader mix the console, while SELECT, REC, the transport, the jog wheel and every other button go to Logic. The MIDI panel lets you give the faders or the master to Logic instead. <strong>GLOBAL VIEW</strong> temporarily hands the whole surface to Logic and back.</p>
+        <h3>Mapping a surface by hand instead</h3>
+        <p>Click <strong>Connect</strong> on the surface in the MIDI inputs list. It then works as an ordinary MIDI device with your own mappings. <strong>Disconnect</strong> hands it back to automapping. To stop automapping altogether, untick <strong>Automap</strong>.</p>
+      `,
+
       'presets': `
         <h2>Presets &amp; Profiles</h2>
         <p>Presets save your entire configuration — all mappings, connections, device colors, and preferences — so you can quickly switch between setups.</p>
@@ -6375,7 +6426,84 @@
     }
 
     // Load MIDI devices
+    // ---- Control surfaces (Mackie Control automapping) ----
+    let controlSurfaceNames = new Set();
+
+    function renderControlSurfaces(info) {
+      const listEl = document.getElementById('control-surfaces-list');
+      const toggle = document.getElementById('control-surfaces-enabled');
+      if (!listEl || !info) return;
+      if (toggle) toggle.checked = info.enabled;
+      const surfaces = info.surfaces || [];
+      const modeRow = document.getElementById('control-surfaces-mode');
+      const linked = info.enabled && surfaces.some(s => s.dawPort);
+      if (modeRow) {
+        modeRow.style.display = linked ? 'flex' : 'none';
+        modeRow.querySelectorAll('.surface-assign').forEach(sel => {
+          if (info.assignment && info.assignment[sel.dataset.group]) sel.value = info.assignment[sel.dataset.group];
+          sel.disabled = info.mode === 'daw';
+        });
+        const allDaw = document.getElementById('surface-all-daw');
+        if (allDaw) allDaw.checked = info.mode === 'daw';
+      }
+      controlSurfaceNames = new Set(surfaces.map(s => s.name));
+      if (!info.enabled) {
+        listEl.innerHTML = '<div class="empty-state">Automapping is off.</div>';
+        return;
+      }
+      if (surfaces.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">No control surface found. X-Touch, iCON P1-M and other Mackie Control units are picked up when plugged in.</div>';
+        return;
+      }
+      const layerNames = { LINE: 'inputs', AUX: 'aux mixes', FX: 'FX buses', SUB: 'subgroups', FXRETURN: 'FX returns', DCA: 'DCAs' };
+      listEl.innerHTML = surfaces.map(s => {
+        let detail;
+        if (s.state === 'waiting') {
+          detail = '<span style="color:#ff9800">Waiting for Mackie Control mode: move a fader</span>';
+        } else {
+          const layer = sanitizeHtml(layerNames[s.layer] || s.layer || '');
+          const strips = s.strips ? `${layer} ${s.strips[0]}-${s.strips[1]}` : '';
+          detail = `<span style="color:#4a9b7f">● Automapped</span> ${strips}`;
+        }
+        if (!s.output) detail += ' <span style="color:#ff9800">(no MIDI output: no motors or display)</span>';
+        if (s.dawPort) {
+          detail += `<br>Logic port: <strong>${sanitizeHtml(s.dawPort)}</strong> `
+            + (s.dawSeen ? '<span style="color:#4a9b7f">● Logic connected</span>' : '<span style="color:#888">(Logic not talking to it yet)</span>');
+        }
+        return `
+          <div class="mixer-item connected-device">
+            <div class="mixer-info">
+              <div class="mixer-name">🎚️ ${sanitizeHtml(s.label)}</div>
+              <div class="mixer-details" style="font-size:0.8rem">${sanitizeHtml(s.name)} · ${detail}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadControlSurfaces() {
+      try {
+        renderControlSurfaces(await ipcRenderer.invoke('get-control-surfaces'));
+      } catch (_e) { /* older main process: no surfaces panel */ }
+    }
+
+    ipcRenderer.on('control-surfaces', (info) => renderControlSurfaces(info));
+
+    document.querySelectorAll('.surface-assign').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        renderControlSurfaces(await ipcRenderer.invoke('set-surface-assignment', { [sel.dataset.group]: sel.value }));
+      });
+    });
+    document.getElementById('surface-all-daw')?.addEventListener('change', async (e) => {
+      renderControlSurfaces(await ipcRenderer.invoke('set-surface-mode', e.target.checked ? 'daw' : 'console'));
+    });
+
+    document.getElementById('control-surfaces-enabled')?.addEventListener('change', async (e) => {
+      renderControlSurfaces(await ipcRenderer.invoke('set-control-surfaces-enabled', e.target.checked));
+      loadMidiDevices();
+    });
+
     async function loadMidiDevices() {
+      await loadControlSurfaces();
       try {
         const { inputs, connected } = await ipcRenderer.invoke('get-midi-devices');
         // connected is now an array of device names
@@ -6400,6 +6528,7 @@
                 <div class="mixer-info">
                   <div class="mixer-name">${getMidiDeviceIcon(device)} ${safeDevice}</div>
                   ${isConnected ? '<div class="mixer-details" style="color: #4a9b7f; font-size: 0.8rem;">● Connected</div>' : ''}
+                  ${!isConnected && controlSurfaceNames.has(device) ? '<div class="mixer-details" style="color: #888; font-size: 0.8rem;">Automapped as a control surface. Connect to map it by hand instead.</div>' : ''}
                 </div>
                 <div style="display:flex;align-items:center;gap:3px">
                   <input type="color" class="device-color-picker" value="${colorValue}" data-device="${safeDevice}" title="Set device color" style="width:28px;height:20px;padding:1px 2px;border:1px solid rgba(255,255,255,0.2);background:rgba(40,40,40,0.8);border-radius:3px;cursor:pointer">
