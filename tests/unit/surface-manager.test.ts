@@ -227,6 +227,20 @@ describe('SurfaceManager', () => {
       expect(sent(surfaceOut)).toEqual([]);
     });
 
+    it("answers Logic's device scan only as the device it stands for", () => {
+      // Logic asks every Mackie ID on the port (seen live, 2026-12-02). Answering
+      // them all made Logic drive the port as an extender, with no transport.
+      for (const dev of [0x10, 0x11, 0x15, 0x17]) {
+        dawIn.emit('sysex', { bytes: [0xf0, 0, 0, 0x66, dev, 0x00, 0xf7] });
+        dawIn.emit('sysex', { bytes: [0xf0, 0, 0, 0x66, dev, 0x13, 0x00, 0xf7] });
+        dawIn.emit('sysex', { bytes: [0xf0, 0, 0, 0x66, dev, 0x12, 0, 65, 0xf7] });
+      }
+      expect(sent(dawOut)).toEqual([]);
+      expect(sent(surfaceOut)).toEqual([]);
+      dawIn.emit('sysex', { bytes: [0xf0, 0, 0, 0x66, 0x14, 0x00, 0xf7] });
+      expect(sent(dawOut)).toHaveLength(1);
+    });
+
     it('can run with the DAW link off', () => {
       mgr.closeAll();
       opened.inputs.length = 0; opened.outputs.length = 0;

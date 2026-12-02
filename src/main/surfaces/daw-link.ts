@@ -80,6 +80,11 @@ function noteGroup(note: number, layerNotes: ReadonlySet<number>): ControlGroup 
 
 const MCU_HEADER = [0xf0, 0x00, 0x00, 0x66];
 
+/** A Mackie sysex (F0 00 00 66 dev ...), whatever device it addresses. */
+export function isMcuSysex(bytes: number[]): boolean {
+  return bytes.length > 5 && MCU_HEADER.every((b, i) => bytes[i] === b);
+}
+
 /** Sysex command byte of an MCU message (F0 00 00 66 <dev> <cmd> ...), or -1. */
 function mcuCommand(bytes: number[]): number {
   return MCU_HEADER.every((b, i) => bytes[i] === b) ? bytes[5] ?? -1 : -1;

@@ -18,6 +18,7 @@ import {
   DEFAULT_ASSIGNMENT,
   DawShadow,
   answerHandshake,
+  isMcuSysex,
   deviceQuery,
   groupOf,
   ownerOf,
@@ -367,6 +368,11 @@ export class SurfaceManager extends EventEmitter {
     const daw = port.daw!;
     // ...and the DAW's surface: its queries are answered here, never passed on.
     if (msg.type === 'sysex') {
+      // Logic's scan asks every Mackie device ID on the port (Logic Control,
+      // its XT, Mackie Control, MCU XT, C4). Answer only as the device this
+      // port stands for, or Logic installs phantoms and may drive the port as
+      // an extender, which has no transport.
+      if (isMcuSysex(msg.bytes) && msg.bytes[4] !== port.profile.deviceId) return;
       const hs = answerHandshake(msg.bytes, 'daw');
       if (hs.reply) this.toDaw(port, { type: 'sysex', bytes: hs.reply });
       if (hs.swallow) return;
