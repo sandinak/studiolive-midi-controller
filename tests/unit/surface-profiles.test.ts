@@ -42,6 +42,9 @@ describe('profileForPort', () => {
     expect(id('USB2.0-MIDI Port 1')).toBeNull();
     expect(id('Network RTP Session 1')).toBeNull();
     expect(id('MIDIIN2 (X-Touch)')).toBeNull();
+    // The X-Touch's own DIN sockets, next to its Mackie port "X-Touch INT".
+    expect(id('X-Touch EXT')).toBeNull();
+    expect(id('X-Touch INT')).toBe('xtouch');
     expect(id('PMJ Black 1')).toBeNull();
   });
 });
