@@ -5,7 +5,9 @@
 //   0x21 <token>         begin
 //   0x25 44 <seq> 1C ... control assignments, 28 x 8 bytes per packet
 //   0x26 44 <seq> 0A ... labels, 10 per packet: a style byte, then two
-//                        8-character lines of text
+//                        8-character lines of text. In every label iMap
+//                        writes, a style of 1-3 shows one line and 4-7 two
+//                        (Track 1, Send 3 / Global View 7, Name/Value 4).
 //   two pitch bends, then 0x24 <token> to finish.
 // Captured from iMap 1.23 writing its factory Logic mode (2026-12-02) with
 // MIDI Monitor's spy driver. The P1-M shows what it is sent at once but goes
@@ -64,6 +66,13 @@ function centre(text: string): string {
   return (' '.repeat(Math.floor((8 - t.length) / 2)) + t).padEnd(8);
 }
 
+/** Keep iMap's style where it already has the right number of lines. */
+function styleFor(current: number, twoLines: boolean): number {
+  const showsTwo = current >= 4;
+  if (showsTwo === twoLines) return current;
+  return twoLines ? 7 : 3;
+}
+
 /** A raw message to send: sysex bytes, or a three-byte channel message. */
 export type P1mWriteMessage = number[];
 
@@ -76,19 +85,30 @@ export function p1mLayoutWrite(labels: P1mLabels = P1M_DESK_LABELS): P1mWriteMes
     for (let i = 0; i < LABELS_PER_PACKET; i++) {
       const label = labels[(seq - 1) * LABELS_PER_PACKET + i];
       if (!label) continue;
-      const at = LABEL_START + i * LABEL_BYTES + 1;
-      [...centre(label[0]) + centre(label[1])].forEach((c, k) => { bytes[at + k] = c.charCodeAt(0); });
+      const style = LABEL_START + i * LABEL_BYTES;
+      const twoLines = centre(label[1]).trim() !== '';
+      bytes[style] = styleFor(bytes[style], twoLines);
+      [...centre(label[0]) + centre(label[1])].forEach((c, k) => { bytes[style + 1 + k] = c.charCodeAt(0); });
     }
     return bytes;
   });
 }
 
-/** The label text at a position in a write, as the P1-M's two lines. */
+/** The label at a position in a write: its two lines, and its style byte. */
 export function labelAt(write: P1mWriteMessage[], index: number): [string, string] | null {
-  const seq = Math.floor(index / LABELS_PER_PACKET) + 1;
-  const packet = write.find(m => m[0] === 0xf0 && m[5] === 0x26 && m[7] === seq);
+  const packet = packetFor(write, index);
   if (!packet) return null;
   const at = LABEL_START + (index % LABELS_PER_PACKET) * LABEL_BYTES + 1;
   const text = String.fromCharCode(...packet.slice(at, at + 16));
   return [text.slice(0, 8), text.slice(8)];
+}
+
+export function styleAt(write: P1mWriteMessage[], index: number): number | null {
+  const packet = packetFor(write, index);
+  return packet ? packet[LABEL_START + (index % LABELS_PER_PACKET) * LABEL_BYTES] : null;
+}
+
+function packetFor(write: P1mWriteMessage[], index: number): P1mWriteMessage | undefined {
+  const seq = Math.floor(index / LABELS_PER_PACKET) + 1;
+  return write.find(m => m[0] === 0xf0 && m[5] === 0x26 && m[7] === seq);
 }
