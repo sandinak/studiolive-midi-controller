@@ -193,22 +193,20 @@ describe('McuController', () => {
     expect(sent).toContainEqual({ type: 'cc', channel: 0, controller: 0x4b, value: 4 });   // "D"
   });
 
-  it('switches layers on the iCON P1-M from rows 3-4 of its 4x4 grid', () => {
+  it('a profile can name its own layer buttons, replacing the defaults', () => {
     const { mixer } = fakeMixer();
     const ctl = new McuController(mixer, now);
     const { io, sent } = fakeIo();
-    ctl.addUnit('iCON P1-M', P1M, io);
+    const custom = { ...P1M, layerButtons: { AUX: 0x4f, DCA: 0x54 } };
+    ctl.addUnit('custom', custom, io);
 
-    ctl.handleInput('iCON P1-M', press(0x4f));   // GROUP
+    ctl.handleInput('custom', press(0x4f));
     expect(ctl.layerType).toBe('AUX');
     expect(sent).toContainEqual({ type: 'noteon', channel: 0, note: 0x4f, velocity: 127 });
-    ctl.handleInput('iCON P1-M', press(0x54));   // MARKER
+    ctl.handleInput('custom', press(0x54));
     expect(ctl.layerType).toBe('DCA');
-    ctl.handleInput('iCON P1-M', press(0x4c));   // TRIM
-    expect(ctl.layerType).toBe('LINE');
-    // The labelled buttons the P1-M doesn't have are not layer buttons on it.
-    expect(ctl.handleInput('iCON P1-M', press(McuNote.F1 + 1))).toBe(false);
-    expect(ctl.layerType).toBe('LINE');
+    expect(ctl.handleInput('custom', press(McuNote.INPUTS))).toBe(false);
+    expect(ctl.layerType).toBe('DCA');
   });
 
   it('strips past the last channel are dark and inert', () => {
