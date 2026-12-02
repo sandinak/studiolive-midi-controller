@@ -22,6 +22,8 @@ import { buildLevelFeedback } from './midi-feedback';
 import { subnetHosts, isInSubnet } from './net-utils';
 import { slugifyPresetName, presetPathFor, isWithinDirectory } from './preset-paths';
 import { TuioManager } from './tuio-manager';
+import { SurfaceManager } from './surfaces/surface-manager';
+import type { SurfaceMixer, StripType } from './surfaces/mcu-controller';
 import { captureBackup, transportFromClient } from './console-backup-capture';
 import { readBackupFile, summariseBackup } from './console-backup';
 import {
@@ -95,6 +97,35 @@ function throttledSetVolume(mixerMgr: MixerManager, channel: any, value: number)
   pendingVolume.set(key, entry);
 }
 
+/**
+ * Set a channel's level the way every MIDI source must: throttled, and
+ * carried to the right-hand channel of a stereo-linked pair.
+ */
+function applyVolume(channel: any, value: number): void {
+  const volChannel = { ...channel };
+  // Default channel to 1 for MAIN/TALKBACK (channel is optional in ChannelSelector)
+  if (volChannel.channel === undefined && (volChannel.type === 'MAIN' || volChannel.type === 'TALKBACK')) {
+    volChannel.channel = 1;
+  }
+  if (!('type' in volChannel) || volChannel.channel === undefined) return;
+  throttledSetVolume(mixerManager, volChannel, value);
+  // Our own level writes are not echoed back as level events, so tell the
+  // control surfaces directly; one that made this move ignores it (echo guard).
+  surfaceManager.controller.onLevel(volChannel.type, volChannel.channel, value);
+
+  // Check if this channel is stereo-linked and update the paired channel
+  try {
+    const isLinked = mixerManager.getChannelLink(volChannel.type, volChannel.channel);
+    if (isLinked) {
+      // This is the left channel of a stereo pair, also update the right channel
+      throttledSetVolume(mixerManager, { type: volChannel.type, channel: volChannel.channel + 1 }, value);
+      surfaceManager.controller.onLevel(volChannel.type, volChannel.channel + 1, value);
+    }
+  } catch (err) {
+    // Silently ignore stereo link errors to avoid crashes
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Toggle debounce — prevents multiple rapid MIDI messages from a single
 // button press from toggling mute/solo/mutegroup back and forth.
@@ -137,6 +168,59 @@ const tuioManager = new TuioManager();
 let currentPresetPath: string | null = null;
 
 /**
+ * MixerManager as a Mackie Control surface sees it. Writes go through the
+ * same throttle, stereo-link and toggle-debounce paths as mapped MIDI, and
+ * nothing here can reach a Run-mode-locked control (gain, phantom, switches).
+ */
+const surfaceMixer: SurfaceMixer = {
+  isConnected: () => mixerManager.isConnected(),
+  channelCount: (type: StripType) => {
+    const counts = mixerManager.getChannelCounts() as Record<string, number> | null;
+    return counts?.[type] ?? 0;
+  },
+  getName: (type, ch) => mixerManager.getChannelName(type, ch),
+  getLevel: (type, ch) => mixerManager.getFaderLevel({ type: type as any, channel: ch }),
+  getMute: (type, ch) => mixerManager.getChannelMute(type, ch),
+  getSolo: (type, ch) => mixerManager.getChannelSolo(type, ch),
+  getPan: (type, ch) => mixerManager.getChannelPan(type, ch),
+  getColor: (type, ch) => mixerManager.getChannelColor(type, ch),
+  setVolume: (type, ch, pct) => applyVolume({ type, channel: ch }, pct),
+  toggleMute: (type, ch) => {
+    if (shouldToggle(`mute-${type}-${ch}`)) mixerManager.toggleMute({ type: type as any, channel: ch });
+  },
+  toggleSolo: (type, ch) => {
+    if (shouldToggle(`solo-${type}-${ch}`)) mixerManager.toggleSolo({ type: type as any, channel: ch });
+  },
+  setPan: (type, ch, pan) => mixerManager.setPan({ type: type as any, channel: ch }, pan),
+};
+const surfaceManager = new SurfaceManager(surfaceMixer);
+function controlSurfaceInfo() {
+  return {
+    enabled: surfaceManager.isEnabled(),
+    mode: surfaceManager.getMode(),
+    assignment: surfaceManager.getAssignment(),
+    surfaces: surfaceManager.status(),
+  };
+}
+surfaceManager.on('status', () => {
+  mainWindow?.webContents.send('control-surfaces', controlSurfaceInfo());
+});
+
+/**
+ * Ports the user picked as MIDI-mapping devices stay theirs. Re-synced on
+ * every reconnect tick, so loading a preset or adding a device takes effect.
+ */
+function syncSurfaces(): void {
+  const enabled = mappingEngine.getControlSurfacesEnabled();
+  if (surfaceManager.isEnabled() !== enabled) surfaceManager.setEnabled(enabled);
+  const wanted = mappingEngine.getSurfaceAssignment();
+  const current = surfaceManager.getAssignment();
+  if (Object.entries(wanted).some(([g, o]) => (current as any)[g] !== o)) surfaceManager.setAssignment(wanted);
+  surfaceManager.setReserved(mappingEngine.getPreferredMidiDevices());
+  surfaceManager.poll();
+}
+
+/**
  * Mirror of the renderer's Edit/Run mode, kept here so the main process can
  * refuse a dangerous write on its own rather than trusting the UI to have
  * disabled the control. The renderer greys those controls out too — this is
@@ -147,6 +231,7 @@ let appMode: AppMode = 'edit';
 
 // Skip DCA polling when no DCA channels are mapped (saves CPU)
 mixerManager.setDcaMappingsChecker(() =>
+  surfaceManager.controller.layerType === 'DCA' ||
   mappingEngine.getMappings().some(m =>
     'type' in m.mixer.channel &&
     (m.mixer.channel as any).type?.toUpperCase() === 'DCA'
@@ -257,26 +342,7 @@ async function initializeApp() {
       try {
         switch (command.action) {
           case 'volume': {
-            // Default channel to 1 for MAIN/TALKBACK (channel is optional in ChannelSelector)
-            const volChannel = { ...command.channel };
-            if (volChannel.channel === undefined && (volChannel.type === 'MAIN' || volChannel.type === 'TALKBACK')) {
-              volChannel.channel = 1;
-            }
-            if (command.value !== undefined && 'type' in volChannel && volChannel.channel !== undefined) {
-              throttledSetVolume(mixerManager, volChannel, command.value);
-
-              // Check if this channel is stereo-linked and update the paired channel
-              try {
-                const isLinked = mixerManager.getChannelLink(volChannel.type, volChannel.channel);
-                if (isLinked) {
-                  // This is the left channel of a stereo pair, also update the right channel
-                  const rightChannel = { type: volChannel.type, channel: volChannel.channel + 1 };
-                  throttledSetVolume(mixerManager, rightChannel, command.value);
-                }
-              } catch (err) {
-                // Silently ignore stereo link errors to avoid crashes
-              }
-            }
+            if (command.value !== undefined) applyVolume(command.channel, command.value);
             break;
           }
           case 'mute':
@@ -339,6 +405,10 @@ async function initializeApp() {
       mainWindow.webContents.send('mixer-level', data);
     }
 
+    // Control surfaces follow the console regardless of the mapping-feedback
+    // switch: a motor fader that doesn't track is worse than none.
+    if (data?.channel?.type) surfaceManager.controller.onLevel(data.channel.type, data.channel.channel ?? 1, data.level);
+
     // Send MIDI feedback for external mixer changes (only if enabled)
     if (!mappingEngine.getMidiFeedbackEnabled()) {
       return;
@@ -362,6 +432,7 @@ async function initializeApp() {
     if (mainWindow) {
       mainWindow.webContents.send('mixer-mute', data);
     }
+    if (data?.channel?.type) surfaceManager.controller.onMute(data.channel.type, data.channel.channel, data.status);
   });
 
   mixerManager.on('solo', (data) => {
@@ -369,6 +440,7 @@ async function initializeApp() {
     if (mainWindow) {
       mainWindow.webContents.send('mixer-solo', data);
     }
+    if (data?.channel?.type) surfaceManager.controller.onSolo(data.channel.type, data.channel.channel, data.status);
   });
 
   mixerManager.on('propertyChange', (data) => {
@@ -376,14 +448,38 @@ async function initializeApp() {
     if (mainWindow) {
       mainWindow.webContents.send('mixer-property-change', data);
     }
+    const ch = data?.channel;
+    if (!ch?.type) return;
+    const surface = surfaceManager.controller;
+    switch (data.type) {
+      case 'mute': surface.onMute(ch.type, ch.channel, Boolean(data.value)); break;
+      case 'solo': surface.onSolo(ch.type, ch.channel, Boolean(data.value)); break;
+      case 'name':
+      case 'color': surface.onLabelChange(ch.type, ch.channel); break;
+      case 'pan': {
+        // pan and stereopan both arrive as 'pan'; a linked channel's is its
+        // width (stereopan) and its plain pan is a constant 0.5 to ignore.
+        const isWidth = String(data.path ?? '').endsWith('stereopan');
+        if (isWidth !== (mixerManager.getChannelLink(ch.type, ch.channel) === true)) break;
+        const pan = typeof data.value === 'number' ? data.value : mixerManager.getChannelPan(ch.type, ch.channel);
+        if (typeof pan === 'number' && Number.isFinite(pan)) surface.onPan(ch.type, ch.channel, pan <= 1 ? pan * 100 : pan);
+        break;
+      }
+    }
   });
 
   // Forward INPUT_SIGNAL meter levels to renderer (throttled to ~60fps)
   // Send only the u16 array for input channels — smaller payload, less IPC overhead
   const MG_INPUT_SIGNAL = 0; // MeterGroups.INPUT_SIGNAL
   let lastMeterSend = 0;
+  let lastSurfaceMeterSend = 0;
   mixerManager.on('meter', (data: any) => {
     const inputLevels = data[MG_INPUT_SIGNAL];
+    // Surface meters at 10 Hz: the unit holds and decays each reading itself.
+    if (inputLevels && !mixerManager.isQuiet() && Date.now() - lastSurfaceMeterSend >= 100) {
+      lastSurfaceMeterSend = Date.now();
+      surfaceManager.controller.onInputMeters(inputLevels);
+    }
     if (!inputLevels || !mainWindow) return;
     // Silence during a document transfer. Sixty IPC messages a second to the
     // renderer is the bulk of what starves a backup (plan §12).
@@ -399,10 +495,13 @@ async function initializeApp() {
     if (mainWindow) {
       mainWindow.webContents.send('mixer-lost');
     }
+    surfaceManager.controller.refresh();
   });
 
   // Listen for state-ready event and forward to renderer
   mixerManager.on('state-ready', () => {
+    // The console's names, levels and mutes are in: draw them on the surfaces.
+    surfaceManager.controller.refresh();
     if (mainWindow && mainWindow.webContents) {
       // Wait for the renderer to be ready before sending the event
       if (mainWindow.webContents.isLoading()) {
@@ -441,6 +540,10 @@ async function initializeApp() {
     }
   }
 
+  // Take over Mackie Control surfaces first, so the fallback below can't
+  // grab one as a plain MIDI device.
+  syncSurfaces();
+
   // Auto-connect to all preferred MIDI devices BEFORE mixer (mixer connect can block)
   const availableMidiDevices = midiManager.getAvailableDevices();
   const preferredMidiDevices = mappingEngine.getPreferredMidiDevices();
@@ -462,8 +565,9 @@ async function initializeApp() {
 
   // Fallback: if no preferred devices connected yet, auto-pick Logic or first available
   if (!connectedAny) {
-    const logicDevice = availableMidiDevices.find(d => d.toLowerCase().includes('logic'));
-    const fallback = logicDevice || availableMidiDevices[0];
+    const mappable = availableMidiDevices.filter(d => !SurfaceManager.recognises(d));
+    const logicDevice = mappable.find(d => d.toLowerCase().includes('logic'));
+    const fallback = logicDevice || mappable[0];
     if (fallback) {
       try {
         midiManager.connectDevice(fallback);
@@ -551,6 +655,7 @@ function startReconnectionLoop() {
   // Connect to any preferred device that's available but not yet connected
   if (!midiReconnectTimer) {
     midiReconnectTimer = setInterval(() => {
+      syncSurfaces();
       const preferred = mappingEngine.getPreferredMidiDevices();
       if (preferred.length === 0) return;
       const available = midiManager.getAvailableDevices();
@@ -667,6 +772,7 @@ app.on('before-quit', async (event) => {
   }
   stopReconnectionLoop();
   midiManager.disconnectAll();
+  surfaceManager.closeAll(true);
   tuioManager.stop();
   await mixerManager.disconnect();
   app.exit(0);
@@ -1041,8 +1147,30 @@ ipcMain.handle('get-connected-midi-devices', async () => {
 
 ipcMain.handle('get-tuio-port', () => tuioManager.listenPort);
 
+ipcMain.handle('get-control-surfaces', () => controlSurfaceInfo());
+
+ipcMain.handle('set-surface-assignment', (_event, assignment: unknown) => {
+  mappingEngine.setSurfaceAssignment(assignment);
+  syncSurfaces();
+  return controlSurfaceInfo();
+});
+
+ipcMain.handle('set-surface-mode', (_event, mode: unknown) => {
+  if (mode === 'console' || mode === 'daw') surfaceManager.setMode(mode);
+  return controlSurfaceInfo();
+});
+
+ipcMain.handle('set-control-surfaces-enabled', (_event, enabled: unknown) => {
+  mappingEngine.setControlSurfacesEnabled(enabled === true);
+  syncSurfaces();
+  return controlSurfaceInfo();
+});
+
 ipcMain.handle('connect-midi-device', async (_event, deviceName: string) => {
   try {
+    // Choosing a surface as a mapping device means mapping it by hand:
+    // release it from automapping before opening it here.
+    surfaceManager.setReserved([...mappingEngine.getPreferredMidiDevices(), deviceName]);
     midiManager.connectDevice(deviceName);
     mappingEngine.addPreferredMidiDevice(deviceName);
     return { success: true, device: deviceName };
@@ -1056,6 +1184,8 @@ ipcMain.handle('disconnect-midi-device', async (_event, deviceName: string) => {
   try {
     midiManager.disconnectDevice(deviceName);
     mappingEngine.removePreferredMidiDevice(deviceName);
+    // A surface given back is automapped again.
+    syncSurfaces();
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -1107,6 +1237,7 @@ ipcMain.handle('set-mixer-volume', async (_event, type: string, channel: number,
     }
     // Value should be 0-100 for the API
     mixerManager.setVolume({ type: type as any, channel }, value);
+    surfaceManager.controller.onLevel(type, channel, value);
 
     // Send MIDI feedback based on the mapping (only if enabled)
     if (mappingEngine.getMidiFeedbackEnabled()) {
