@@ -1250,6 +1250,18 @@
       font-size: 1rem;
     }
 
+    #control-surfaces-mode select {
+      display: block;
+      width: 100%;
+      margin-top: 3px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(30, 30, 30, 0.8);
+      color: #e0e0e0;
+      font-size: 0.8rem;
+    }
+
     .form-group input::placeholder {
       color: rgba(255, 255, 255, 0.3);
     }
@@ -2296,7 +2308,7 @@
         <div id="control-surfaces-mode" style="display:none;flex-direction:column;gap:6px;margin:6px 0;font-size:0.8rem">
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
             <label>Faders &amp; strips<select class="surface-assign" data-group="strips"><option value="console">Console</option><option value="daw">Logic</option></select></label>
-            <label>Master fader<select class="surface-assign" data-group="master"><option value="console">Console (Main)</option><option value="daw">Logic</option></select></label>
+            <label>Master fader<select class="surface-assign" data-group="master"><option value="console">Console</option><option value="daw">Logic</option></select></label>
             <label>Select<select class="surface-assign" data-group="select"><option value="daw">Logic</option><option value="console">Unused</option></select></label>
             <label>Rec arm<select class="surface-assign" data-group="rec"><option value="daw">Logic</option><option value="console">Unused</option></select></label>
           </div>
@@ -6456,13 +6468,15 @@
         return;
       }
       const layerNames = { LINE: 'inputs', AUX: 'aux mixes', FX: 'FX buses', SUB: 'subgroups', FXRETURN: 'FX returns', DCA: 'DCAs' };
+      const layerOne = { LINE: 'input', AUX: 'aux mix', FX: 'FX bus', SUB: 'subgroup', FXRETURN: 'FX return', DCA: 'DCA' };
       listEl.innerHTML = surfaces.map(s => {
         let detail;
         if (s.state === 'waiting') {
           detail = '<span style="color:#ff9800">Waiting for Mackie Control mode: move a fader</span>';
         } else {
-          const layer = sanitizeHtml(layerNames[s.layer] || s.layer || '');
-          const strips = s.strips ? `${layer} ${s.strips[0]}-${s.strips[1]}` : '';
+          const one = s.strips && s.strips[0] === s.strips[1];
+          const layer = sanitizeHtml((one ? layerOne : layerNames)[s.layer] || s.layer || '');
+          const strips = !s.strips ? '' : one ? `${layer} ${s.strips[0]}` : `${layer} ${s.strips[0]}-${s.strips[1]}`;
           detail = `<span style="color:#4a9b7f">● Automapped</span> ${strips}`;
         }
         if (!s.output) detail += ' <span style="color:#ff9800">(no MIDI output: no motors or display)</span>';
