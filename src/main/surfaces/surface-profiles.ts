@@ -37,6 +37,12 @@ export interface SurfaceProfile {
   layerButtons?: Partial<Record<StripType, number>>;
   /** Has a touchscreen whose button labels the bridge can set (see icon-p1m-labels). */
   screenLabels?: 'icon-p1m';
+  /**
+   * The device has this many DAW slots, each a Mackie device on its own port
+   * (1..n). Whichever one the user has selected is the one that sends; the
+   * bridge listens on all of them and follows it.
+   */
+  slotPorts?: number;
 }
 
 const MAIN = 0x14 as const;
@@ -67,7 +73,7 @@ export const SURFACE_PROFILES: SurfaceProfile[] = [
   // docs/usage.md has a layout that relabels them for the console.
   { id: 'icon-p1m', label: 'iCON P1-M', match: /p1m/,
     deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false,
-    screenLabels: 'icon-p1m' },
+    screenLabels: 'icon-p1m', slotPorts: 3 },
   { id: 'icon-p1nano', label: 'iCON P1-Nano', match: /p1nano/,
     deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
   { id: 'icon-platform-m', label: 'iCON Platform M+', match: /platformm/,
@@ -126,14 +132,19 @@ export function findOutputFor(inputName: string, outputs: string[]): string | nu
 }
 
 /**
- * The output that carries a multi-port device's n-th port, given the name of
- * its first: "iCON P1-M Port 1" -> "iCON P1-M Port 4" on macOS and Linux,
- * "MIDIOUT4 (iCON P1-M)" on Windows.
+ * A multi-port device's n-th port, given the name of its first:
+ * "iCON P1-M Port 1" -> "iCON P1-M Port 3" on macOS and Linux,
+ * "MIDIIN3 (iCON P1-M)" / "MIDIOUT3 (iCON P1-M)" on Windows.
  */
-export function siblingOutput(inputName: string, n: number, outputs: string[]): string | null {
-  const byPort = inputName.replace(/\bPort\s*1\b/i, m => m.replace('1', String(n)));
-  if (byPort !== inputName && outputs.includes(byPort)) return byPort;
-  const device = normalizePortName(inputName.replace(/\bPort\s*\d+\b/i, '').replace(/^MIDIIN\d*\s*\((.*)\)$/i, '$1'));
-  return outputs.find(o => new RegExp(`^MIDIOUT${n}\\s*\\(`, 'i').test(o)
-    && normalizePortName(o.replace(/^MIDIOUT\d+\s*\((.*)\)$/i, '$1')) === device) ?? null;
+export function siblingPort(firstName: string, n: number, ports: string[], dir: 'in' | 'out'): string | null {
+  const byPort = firstName.replace(/\bPort\s*1\b/i, m => m.replace('1', String(n)));
+  if (byPort !== firstName && ports.includes(byPort)) return byPort;
+  const strip = (x: string) => x.replace(/^MIDI(IN|OUT)\d*\s*\((.*)\)$/i, '$2');
+  const device = normalizePortName(strip(firstName).replace(/\bPort\s*\d+\b/i, ''));
+  const prefix = new RegExp(`^MIDI${dir === 'in' ? 'IN' : 'OUT'}${n}\\s*\\(`, 'i');
+  return ports.find(o => prefix.test(o) && normalizePortName(strip(o)) === device) ?? null;
+}
+
+export function siblingOutput(firstName: string, n: number, outputs: string[]): string | null {
+  return siblingPort(firstName, n, outputs, 'out');
 }

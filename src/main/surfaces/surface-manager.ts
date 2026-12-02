@@ -12,7 +12,7 @@
 import * as easymidi from 'easymidi';
 import { EventEmitter } from 'events';
 import { McuController, layerNotesFor, type SurfaceMixer } from './mcu-controller';
-import { profileForPort, findOutputFor, siblingOutput, type SurfaceProfile } from './surface-profiles';
+import { profileForPort, findOutputFor, siblingOutput, siblingPort, type SurfaceProfile } from './surface-profiles';
 import { p1mLayoutWrite } from './icon-p1m-labels';
 import { encodeLed, type RawMidi } from './mcu-protocol';
 import {
@@ -74,7 +74,17 @@ interface OpenPort {
   daw: DawEnd | null;
   /** The P1-M's fourth port while its screen labels are being written. */
   labelOut?: easymidi.Output | null;
+  /** DAW-slot ports of a multi-slot device (slot 1 is input/output above). */
+  slots?: Slot[];
+  /** The slot the device is using, judged by which port last sent a control. */
+  slot?: number;
   labelTimer?: ReturnType<typeof setTimeout> | null;
+}
+
+interface Slot {
+  n: number;
+  input: easymidi.Input;
+  output: easymidi.Output | null;
 }
 
 /** Gap between the messages of a screen-label write, as iMap paces them. */
@@ -299,6 +309,20 @@ export class SurfaceManager extends EventEmitter {
     }
 
     const port: OpenPort = { name, profile, input, output, active: !profile.dualMode, daw: null };
+    if (profile.slotPorts && profile.slotPorts > 1) {
+      port.slots = [{ n: 1, input, output }];
+      port.slot = 1;
+      const inputs = (() => { try { return easymidi.getInputs(); } catch { return []; } })();
+      for (let n = 2; n <= profile.slotPorts; n++) {
+        const inName = siblingPort(name, n, inputs, 'in');
+        if (!inName) continue;
+        try {
+          const outName2 = siblingPort(name, n, outputs, 'out');
+          const slotOut = outName2 ? new easymidi.Output(outName2) : null;
+          port.slots.push({ n, input: new easymidi.Input(inName), output: slotOut });
+        } catch { /* that slot's port is busy or gone */ }
+      }
+    }
     if (profile.screenLabels) {
       const labelName = siblingOutput(name, 4, outputs);
       if (labelName) {
@@ -308,8 +332,10 @@ export class SurfaceManager extends EventEmitter {
     this.ports.set(name, port);
     if (this.dawLink) port.daw = this.openDawEnd(port);
 
-    for (const event of EVENTS) {
-      input.on(event as any, (msg: any) => this.fromSurface(port, toLinkMsg(event, msg)));
+    for (const slot of port.slots ?? [{ n: 1, input, output }]) {
+      for (const event of EVENTS) {
+        slot.input.on(event as any, (msg: any) => this.fromSurface(port, toLinkMsg(event, msg), slot.n));
+      }
     }
 
     if (port.active) this.activate(port);
@@ -342,7 +368,28 @@ export class SurfaceManager extends EventEmitter {
     }
   }
 
-  private fromSurface(port: OpenPort, msg: LinkMsg): void {
+  private fromSurface(port: OpenPort, msg: LinkMsg, slotN = 1): void {
+    // A multi-slot device: answer each slot's handshake on that slot, and
+    // follow the slot that sends controls (the one the user selected).
+    if (port.slots) {
+      const slot = port.slots.find(s => s.n === slotN);
+      if (msg.type === 'sysex') {
+        const hs = answerHandshake(msg.bytes, 'surface');
+        if (hs.reply && slot?.output) send(slot.output, { type: 'sysex', bytes: hs.reply });
+        if (hs.swallow) return;
+      }
+      const control = msg.type === 'pitch' || msg.type === 'noteon' || msg.type === 'cc';
+      if (slot && control && slotN !== port.slot) {
+        port.slot = slotN;
+        port.output = slot.output;
+        console.log(`Control surface ${port.profile.label}: now on DAW slot ${slotN}`);
+        if (port.active) {
+          this.controller.removeUnit(port.name);
+          this.activate(port);
+          this.emitStatus();
+        }
+      }
+    }
     if (!port.active) {
       // A dual-mode device proves it is in Mackie mode by sending a fader
       // as pitch bend; nothing in its standard mode does.
@@ -414,7 +461,10 @@ export class SurfaceManager extends EventEmitter {
 
   private activate(port: OpenPort): void {
     // Open the conversation; the surface answers with 0x01, handled in fromSurface.
-    this.toSurface(port, { type: 'sysex', bytes: deviceQuery(port.profile.deviceId) });
+    // Every slot of a multi-slot device is asked, so whichever is selected wakes.
+    const query = { type: 'sysex' as const, bytes: deviceQuery(port.profile.deviceId) };
+    if (port.slots) for (const s of port.slots) { if (s.output) send(s.output, query); }
+    else this.toSurface(port, query);
     this.applyOwnership();
     this.controller.addUnit(port.name, port.profile, {
       send: (msg: RawMidi) => this.toSurface(port, msg),
@@ -461,7 +511,8 @@ export class SurfaceManager extends EventEmitter {
     if (!port) return;
     this.controller.removeUnit(name);
     if (port.labelTimer) clearTimeout(port.labelTimer);
-    for (const c of [port.input, port.output, port.daw?.input, port.daw?.output, port.labelOut]) {
+    const slotEnds = (port.slots ?? []).flatMap(s => [s.input, s.output]);
+    for (const c of new Set([port.input, port.output, port.daw?.input, port.daw?.output, port.labelOut, ...slotEnds])) {
       try { c?.close(); } catch { /* already gone */ }
     }
     this.ports.delete(name);
