@@ -32,6 +32,12 @@ function mixer(calls: string[]): SurfaceMixer {
 
 const inputNamed = (name: string) => opened.inputs.filter(i => i.name === name).pop();
 
+/** A hand on a surface fader: touch it, then move it. Channel 8 is the master. */
+function touchMove(input: any, channel: number, value: number): void {
+  input.emit('noteon', { channel: 0, note: channel === 8 ? 112 : 104 + channel, velocity: 127 });
+  input.emit('pitch', { channel, value });
+}
+
 describe('SurfaceManager', () => {
   let calls: string[];
   let mgr: SurfaceManager;
@@ -55,7 +61,7 @@ describe('SurfaceManager', () => {
         dawPort: 'StudioLive Bridge', dawSeen: false },
     ]);
 
-    inputNamed('X-Touch').emit('pitch', { channel: 0, value: 16383 });
+    touchMove(inputNamed('X-Touch'), 0, 16383);
     expect(calls).toEqual(['vol LINE1 100']);
     // The motors, LEDs and LCD were drawn on attach, through the paired output.
     const out = opened.outputs.find(o => o.name === 'X-Touch');
@@ -74,7 +80,7 @@ describe('SurfaceManager', () => {
     input.emit('noteon', { channel: 0, note: 0x10, velocity: 127 });
     expect(calls).toEqual([]);
 
-    input.emit('pitch', { channel: 8, value: 0 });
+    touchMove(input, 8, 0);
     expect(mgr.status()[0].state).toBe('active');
     expect(calls).toEqual(['vol MAIN1 0']);
   });
@@ -125,7 +131,7 @@ describe('SurfaceManager', () => {
 
     it('in console mode, transport goes to the DAW and strips to the mixer', () => {
       surfaceIn.emit('noteon', { channel: 0, note: 0x5e, velocity: 127 });   // play
-      surfaceIn.emit('pitch', { channel: 0, value: 16383 });
+      touchMove(surfaceIn, 0, 16383);
       expect(sent(dawOut)).toEqual([['noteon', { channel: 0, note: 0x5e, velocity: 127 }]]);
       expect(calls).toEqual(['vol LINE1 100']);
     });
@@ -151,10 +157,11 @@ describe('SurfaceManager', () => {
       ]));
 
       // Now the strips are the DAW's, and the mixer hears nothing.
-      surfaceIn.emit('pitch', { channel: 0, value: 16383 });
+      touchMove(surfaceIn, 0, 16383);
       surfaceIn.emit('noteon', { channel: 0, note: 0x10, velocity: 127 });
       expect(calls).toEqual([]);
       expect(sent(dawOut)).toEqual([
+        ['noteon', { channel: 0, note: 104, velocity: 127 }],   // touch reaches Logic too
         ['pitch', { channel: 0, value: 16383 }],
         ['noteon', { channel: 0, note: 0x10, velocity: 127 }],
       ]);
@@ -173,7 +180,7 @@ describe('SurfaceManager', () => {
     });
 
     it('works both at once: faders on the console, select, rec and transport on Logic', () => {
-      surfaceIn.emit('pitch', { channel: 0, value: 16383 });
+      touchMove(surfaceIn, 0, 16383);
       surfaceIn.emit('noteon', { channel: 0, note: 0x10, velocity: 127 });   // mute 1
       surfaceIn.emit('noteon', { channel: 0, note: 0x18, velocity: 127 });   // select 1
       surfaceIn.emit('noteon', { channel: 0, note: 0x00, velocity: 127 });   // rec 1
@@ -194,10 +201,13 @@ describe('SurfaceManager', () => {
       dawIn.emit('pitch', { channel: 0, value: 3000 });
       mgr.setAssignment({ strips: 'daw' });
       expect(sent(surfaceOut)).toContainEqual(['pitch', { channel: 0, value: 3000 }]);
-      surfaceIn.emit('pitch', { channel: 0, value: 100 });
-      surfaceIn.emit('pitch', { channel: 8, value: 16383 });
+      touchMove(surfaceIn, 0, 100);
+      touchMove(surfaceIn, 8, 16383);
       expect(calls).toEqual(['vol MAIN1 100']);
-      expect(sent(dawOut)).toEqual([['pitch', { channel: 0, value: 100 }]]);
+      expect(sent(dawOut)).toEqual([
+        ['noteon', { channel: 0, note: 104, velocity: 127 }],
+        ['pitch', { channel: 0, value: 100 }],
+      ]);
       expect(mgr.getAssignment()).toEqual({ strips: 'daw', master: 'console', select: 'daw', rec: 'daw' });
     });
 
@@ -323,7 +333,7 @@ describe('SurfaceManager', () => {
       // Slot 3 sends a fader: the bridge moves there, drives the console and draws on Port 3.
       calls.length = 0;
       out(1).send.mockClear(); out(3).send.mockClear();
-      inp(3).emit('pitch', { channel: 0, value: 16383 });
+      touchMove(inp(3), 0, 16383);
       expect(calls).toContain('vol LINE1 100');
       expect(out(3).send).toHaveBeenCalled();
       expect(out(1).send.mock.calls.filter((c: any[]) => c[0] !== 'sysex')).toEqual([]);
@@ -333,6 +343,14 @@ describe('SurfaceManager', () => {
       out(3).send.mockClear();
       inp(3).emit('noteon', { channel: 0, note: 0x10, velocity: 127 });
       expect(calls).toContain('mute LINE1');
+    });
+
+    it('a motor settling, with no hand on the fader, never writes to the console', () => {
+      surfaceIn.emit('pitch', { channel: 2, value: 9000 });
+      surfaceIn.emit('pitch', { channel: 8, value: 9000 });
+      expect(calls).toEqual([]);
+      touchMove(surfaceIn, 2, 9000);
+      expect(calls).toEqual(['vol LINE3 55']);
     });
 
     it('can run with the DAW link off', () => {

@@ -35,6 +35,14 @@ const XTOUCH = profileForPort('X-Touch')!;
 const XTOUCH_EXT = profileForPort('X-Touch-Ext')!;
 const P1M = profileForPort('iCON P1-M V1.09')!;
 
+/** A hand on a fader: touch, move, let go. Channel 8 is the master. */
+function move(ctl: McuController, unit: string, channel: number, value: number): void {
+  const touch = channel === 8 ? 112 : 104 + channel;
+  ctl.handleInput(unit, { type: 'noteon', channel: 0, note: touch, velocity: 127 });
+  ctl.handleInput(unit, { type: 'pitch', channel, value });
+  ctl.handleInput(unit, { type: 'noteon', channel: 0, note: touch, velocity: 0 });
+}
+
 const press = (note: number): RawMidi => ({ type: 'noteon', channel: 0, note, velocity: 127 });
 const lcdText = (b: number[]) => String.fromCharCode(...b.slice(7, -1));
 
@@ -66,8 +74,8 @@ describe('McuController', () => {
     const { mixer, calls } = fakeMixer();
     const ctl = new McuController(mixer, now);
     ctl.addUnit('X-Touch', XTOUCH, fakeIo().io);
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 2, value: 16383 });
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 8, value: 0 });
+    move(ctl, 'X-Touch', 2, 16383);
+    move(ctl, 'X-Touch', 8, 0);
     expect(calls).toEqual(['vol LINE3 100', 'vol MAIN1 0']);
   });
 
@@ -87,12 +95,35 @@ describe('McuController', () => {
     expect(sent).toContainEqual({ type: 'pitch', channel: 0, value: 0 });
   });
 
+  it('takes a fader only while it is touched, unless the unit has no touch sense', () => {
+    let clock2 = 0;
+    const { mixer, calls } = fakeMixer();
+    const ctl = new McuController(mixer, () => clock2);
+    ctl.addUnit('X-Touch', XTOUCH, fakeIo().io);
+    ctl.handleInput('X-Touch', { type: 'pitch', channel: 0, value: 16383 });   // a motor settling
+    expect(calls).toEqual([]);
+    move(ctl, 'X-Touch', 0, 16383);
+    expect(calls).toEqual(['vol LINE1 100']);
+
+    // A unit that should report touch but never does: a long run of moves is a hand.
+    calls.length = 0;
+    for (let i = 0; i < 20; i++) { clock2 += 20; ctl.handleInput('X-Touch', { type: 'pitch', channel: 1, value: 400 * i }); }
+    expect(calls.length).toBeGreaterThan(0);
+
+    // A BCF2000 has no touch sense at all.
+    const b = fakeMixer();
+    const bcf = new McuController(b.mixer, () => 0);
+    bcf.addUnit('BCF2000 Port 1', profileForPort('BCF2000 Port 1')!, fakeIo().io);
+    bcf.handleInput('BCF2000 Port 1', { type: 'pitch', channel: 0, value: 16383 });
+    expect(b.calls).toEqual(['vol LINE1 100']);
+  });
+
   it('ignores the console echoing our own fader move back', () => {
     const { mixer } = fakeMixer();
     const ctl = new McuController(mixer, now);
     const { io, sent } = fakeIo();
     ctl.addUnit('X-Touch', XTOUCH, io);
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 0, value: 8192 });
+    move(ctl, 'X-Touch', 0, 8192);
     sent.length = 0;
     clock += 100;
     ctl.onLevel('LINE', 1, 49);
@@ -152,7 +183,7 @@ describe('McuController', () => {
     expect(ctl.bank).toBe(0);
 
     ctl.handleInput('X-Touch', press(McuNote.BANK_RIGHT));
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 0, value: 0 });
+    move(ctl, 'X-Touch', 0, 0);
     expect(calls).toEqual(['vol LINE9 0']);
   });
 
@@ -163,9 +194,9 @@ describe('McuController', () => {
     ctl.addUnit('X-Touch', XTOUCH, fakeIo().io);
     expect(ctl.describe().map(d => d.strips)).toEqual([[1, 8], [9, 16]]);
 
-    ctl.handleInput('X-Touch-Ext', { type: 'pitch', channel: 0, value: 16383 });
+    move(ctl, 'X-Touch-Ext', 0, 16383);
     // An extender has no master fader; channel 8 there means nothing.
-    ctl.handleInput('X-Touch-Ext', { type: 'pitch', channel: 8, value: 16383 });
+    move(ctl, 'X-Touch-Ext', 8, 16383);
     expect(calls).toEqual(['vol LINE9 100']);
 
     ctl.handleInput('X-Touch', press(McuNote.BANK_RIGHT));
@@ -180,7 +211,7 @@ describe('McuController', () => {
 
     ctl.handleInput('X-Touch', press(McuNote.AUX));
     expect(ctl.layerType).toBe('AUX');
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 1, value: 0 });
+    move(ctl, 'X-Touch', 1, 0);
     // Aux masters have no solo or pan here: those controls do nothing.
     ctl.handleInput('X-Touch', press(McuNote.SOLO + 1));
     ctl.handleInput('X-Touch', { type: 'cc', channel: 0, controller: 0x11, value: 1 });
@@ -216,7 +247,7 @@ describe('McuController', () => {
     ctl.addUnit('X-Touch', XTOUCH, io);
     ctl.handleInput('X-Touch', press(McuNote.BUSSES));   // 4 FX buses
     sent.length = 0;
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 5, value: 16383 });
+    move(ctl, 'X-Touch', 5, 16383);
     ctl.handleInput('X-Touch', press(McuNote.MUTE + 5));
     expect(calls).toEqual([]);
   });
@@ -267,7 +298,7 @@ describe('McuController', () => {
     const ctl = new McuController(mixer, now);
     const { io, bytes } = fakeIo();
     ctl.addUnit('X-Touch', XTOUCH, io);
-    ctl.handleInput('X-Touch', { type: 'pitch', channel: 0, value: 16383 });
+    move(ctl, 'X-Touch', 0, 16383);
     ctl.handleInput('X-Touch', press(McuNote.MUTE));
     expect(calls).toEqual([]);
     expect(lcdText(bytes.find(b => b[6] === 0)!)).toMatch(/^no     mixer/);
@@ -283,8 +314,8 @@ describe('McuController with a one-strip FaderPort 2', () => {
     ctl.addUnit('PreSonus FP2', FP2, fakeIo().io);
     expect(ctl.describe()[0].strips).toEqual([1, 1]);
     ctl.handleInput('PreSonus FP2', press(McuNote.BANK_RIGHT));
-    ctl.handleInput('PreSonus FP2', { type: 'pitch', channel: 0, value: 16383 });
-    ctl.handleInput('PreSonus FP2', { type: 'pitch', channel: 1, value: 16383 });
+    move(ctl, 'PreSonus FP2', 0, 16383);
+    move(ctl, 'PreSonus FP2', 1, 16383);
     ctl.handleInput('PreSonus FP2', press(McuNote.MUTE + 1));
     expect(calls).toEqual(['vol LINE2 100']);
   });

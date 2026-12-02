@@ -43,6 +43,8 @@ export interface SurfaceProfile {
    * bridge listens on all of them and follows it.
    */
   slotPorts?: number;
+  /** Faders without touch sense (or no faders): moves are taken without a touch. */
+  noTouch?: boolean;
 }
 
 const MAIN = 0x14 as const;
@@ -55,11 +57,11 @@ export const SURFACE_PROFILES: SurfaceProfile[] = [
   { id: 'xtouch-compact', label: 'Behringer X-Touch Compact (MC mode)', match: /xtouchcompact/,
     deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
   { id: 'xtouch-mini', label: 'Behringer X-Touch Mini (MC mode)', match: /xtouchmini/,
-    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true , noTouch: true },
   { id: 'xtouch', label: 'Behringer X-Touch', match: /xtouch/,
     deviceId: MAIN, extender: false, lcd: true, xtouchColors: true, dualMode: false },
   { id: 'bcf2000', label: 'Behringer BCF2000 (Mackie emulation)', match: /bcf2000/,
-    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true },
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: true , noTouch: true },
 
   // ---- iCON Pro Audio --------------------------------------------------------
   // P1-X and Platform X+ are the extenders; P1-M, P1-Nano and Platform M+ are mains.
