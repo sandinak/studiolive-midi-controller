@@ -303,6 +303,38 @@ describe('SurfaceManager', () => {
       }
     });
 
+    it("follows the P1-M's selected DAW slot, each on its own port", () => {
+      mgr.closeAll();
+      opened.inputs.length = 0; opened.outputs.length = 0;
+      const ports = ['iCON P1-M Port 1', 'iCON P1-M Port 2', 'iCON P1-M Port 3', 'iCON P1-M Port 4'];
+      mock.__setMockInputs(ports);
+      mock.__setMockOutputs(ports);
+      mgr = new SurfaceManager(mixer(calls));
+      mgr.poll();
+      expect(mgr.status()).toHaveLength(1);   // one surface, not three
+      const out = (n: number) => opened.outputs.find(o => o.name === `iCON P1-M Port ${n}`);
+      const inp = (n: number) => opened.inputs.find(i => i.name === `iCON P1-M Port ${n}`);
+      // Every slot is asked who it is, and each answer goes back on its own port.
+      for (const n of [1, 2, 3]) expect(out(n).send).toHaveBeenCalledWith('sysex', [0xf0, 0, 0, 0x66, 0x14, 0x00, 0xf7]);
+      inp(3).emit('sysex', { bytes: [0xf0, 0, 0, 0x66, 0x14, 0x01, 0xf7] });
+      expect(out(3).send).toHaveBeenCalledWith('sysex', expect.arrayContaining([0x14, 0x02]));
+      expect(out(1).send.mock.calls.some((c: any[]) => c[0] === 'sysex' && c[1][5] === 0x02)).toBe(false);
+
+      // Slot 3 sends a fader: the bridge moves there, drives the console and draws on Port 3.
+      calls.length = 0;
+      out(1).send.mockClear(); out(3).send.mockClear();
+      inp(3).emit('pitch', { channel: 0, value: 16383 });
+      expect(calls).toContain('vol LINE1 100');
+      expect(out(3).send).toHaveBeenCalled();
+      expect(out(1).send.mock.calls.filter((c: any[]) => c[0] !== 'sysex')).toEqual([]);
+      // A stray aftertouch from slot 1 does not pull it back.
+      inp(1).emit('poly aftertouch', { channel: 0, note: 1, pressure: 1 });
+      inp(1).emit('sysex', { bytes: [0xf0, 0, 0, 0x66, 0x14, 0x01, 0xf7] });
+      out(3).send.mockClear();
+      inp(3).emit('noteon', { channel: 0, note: 0x10, velocity: 127 });
+      expect(calls).toContain('mute LINE1');
+    });
+
     it('can run with the DAW link off', () => {
       mgr.closeAll();
       opened.inputs.length = 0; opened.outputs.length = 0;

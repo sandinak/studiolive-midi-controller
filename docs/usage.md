@@ -303,7 +303,7 @@ A DAW control surface that speaks **Mackie Control** drives the console with no 
 | BANK ◀ ▶ | Move every strip by a bank (8, or 16 with an extender) |
 | CHANNEL ◀ ▶ | Move by one channel |
 | INPUTS / AUX / BUSSES / OUTPUTS / AUDIO TRACKS / USER, or F1-F6 | Layer: inputs, aux mixes, FX buses, subgroups, FX returns, DCAs. The two-letter display shows which (IN, AU, FX, SU, FR, DC) |
-| iCON P1-M: page 2 of the touchscreen grid, in Logic mode | Put the P1-M in **Logic** mode. Page 2 sends the layer buttons, and the app relabels them on the P1-M's screen each time it attaches: *Desk Inputs, Desk FX Ret, Desk Aux, Desk FX, Desk Subs, Desk DCAs*, and *All to Logic* for Global View. The P1-M forgets these labels when it is switched off, which is why the app sends them again on every attach. Pages 1 and 3 stay with Logic |
+| iCON P1-M: page 2 of the touchscreen grid, in Logic mode | Put the P1-M in **Logic** mode. Page 2 sends the layer buttons, and the app relabels them on the P1-M's screen each time it attaches: *Desk Inputs, Desk FX Ret, Desk Aux, Desk FX, Desk Subs, Desk DCAs*, and *All to Logic* for Global View. The P1-M forgets these labels when it is switched off, which is why the app sends them again on every attach. The P1-M's three DAW slots are three Mackie ports (1-3); the app listens on all of them and follows the slot you select. Pages 1 and 3 stay with Logic |
 
 The top row of the LCD carries the channel name and the bottom row its number, which briefly shows the level or pan while you change it. The surface's meters follow the input signals on the inputs layer. Layers the console doesn't have (subgroups on a 16R, say) are skipped. Strips past the last channel go dark.
 
