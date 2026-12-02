@@ -309,6 +309,8 @@ The top row of the LCD carries the channel name and the bottom row its number, w
 
 Surfaces only reach level, mute, solo and pan. Gain, phantom power and the switches Run Mode locks are out of their reach.
 
+A motor fader only sets the console while your hand is on it (the surface reports the touch), so faders moving into place never change the mix. On an X-Touch, set **Mode: MC** and **Interface: USB** in its setup screen (hold SELECT 1 at power-on); on *Network* its USB port stays silent.
+
 ### One surface for the console and Logic
 
 The same surface can also run Logic Pro. For each surface the app opens a virtual MIDI port, **StudioLive Bridge** (**StudioLive Bridge XT** for an extender), that Logic uses as its Mackie Control:

@@ -121,6 +121,10 @@ export function layerNotesFor(profile: SurfaceProfile): ReadonlySet<number> {
 
 /** How long a value stays on the LCD's bottom row after it was changed. */
 const VALUE_HOLD_MS = 1500;
+/** Untouched fader messages within this window that mean a hand, not a motor settling. */
+const UNTOUCHED_RUN = 12;
+const UNTOUCHED_WINDOW_MS = 1500;
+
 /** After we move a level, ignore the console echoing it back for this long (surfaces without touch sense). */
 const ECHO_GUARD_MS = 400;
 /** V-Pot pan step per tick, in the console's 0-100 pan units. */
@@ -134,6 +138,14 @@ interface Unit {
   offset: number;
   touched: boolean[];
   masterTouched: boolean;
+  /**
+   * Fader moves are taken only while the fader is touched, so motors
+   * settling (which the X-Touch reports as moves) never write to the console.
+   * Cleared if the unit turns out not to send touch after all.
+   */
+  needsTouch: boolean;
+  /** Untouched moves per fader key since the last touch, to spot a unit without touch sense. */
+  untouched: Map<string, { count: number; since: number }>;
   /** Last value sent per output key, so a refresh only sends what changed. */
   sent: Map<string, string>;
 }
@@ -172,6 +184,7 @@ export class McuController {
     this.units.push({
       name, profile, io, offset: 0,
       touched: Array(MCU_STRIPS).fill(false), masterTouched: false, sent: new Map(),
+      needsTouch: !profile.noTouch, untouched: new Map(),
     });
     this.relayout();
     this.refresh();
@@ -255,6 +268,7 @@ export class McuController {
 
     switch (ev.kind) {
       case 'fader': {
+        if (!this.handMoved(unit, `fader${ev.strip}`, unit.touched[ev.strip])) return true;
         const target = this.targetFor(unit.offset + ev.strip);
         if (!target || !this.mixer.isConnected()) return true;
         const pct = pitchToPercent(ev.value);
@@ -267,6 +281,7 @@ export class McuController {
         return true;
       }
       case 'master-fader': {
+        if (!this.handMoved(unit, 'fader8', unit.masterTouched)) return true;
         if (unit.profile.extender || !this.mixer.isConnected()) return true;
         this.lastLocalMove.set('MAIN-1', this.now());
         const pct = pitchToPercent(ev.value);
@@ -276,11 +291,13 @@ export class McuController {
       }
       case 'touch':
         unit.touched[ev.strip] = ev.touched;
+        unit.untouched.delete(`fader${ev.strip}`);
         // On release, put the motor where the console really is.
         if (!ev.touched) this.renderStrip(unit, ev.strip, true);
         return true;
       case 'master-touch':
         unit.masterTouched = ev.touched;
+        unit.untouched.delete('fader8');
         if (!ev.touched) this.renderMaster(unit, true);
         return true;
       case 'vpot': {
@@ -301,6 +318,24 @@ export class McuController {
         if (!ev.pressed) return true;
         return this.handleButton(unit, ev.note);
     }
+  }
+
+  /**
+   * Whether a fader message is a hand on the fader rather than its motor.
+   * A unit that should send touch but sends a long run of untouched moves
+   * (a hand, with touch sense off or absent) is trusted from then on.
+   */
+  private handMoved(unit: Unit, key: string, touched: boolean): boolean {
+    if (!unit.needsTouch || touched) return true;
+    const now = this.now();
+    const run = unit.untouched.get(key);
+    const r = run && now - run.since < UNTOUCHED_WINDOW_MS ? run : { count: 0, since: now };
+    r.count++;
+    unit.untouched.set(key, r);
+    if (r.count < UNTOUCHED_RUN) return false;
+    unit.needsTouch = false;
+    console.log(`Control surface ${unit.profile.label}: faders move without touch; taking moves as they come`);
+    return true;
   }
 
   private handleButton(unit: Unit, note: number): boolean {
