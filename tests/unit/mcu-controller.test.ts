@@ -308,6 +308,17 @@ describe('McuController', () => {
 describe('McuController with a one-strip FaderPort 2', () => {
   const FP2 = profileForPort('PreSonus FP2')!;
 
+  it('Prev and Next (SELECT 1 / 2 on the FaderPort 2) move it a channel', () => {
+    const { mixer, calls } = fakeMixer();
+    const ctl = new McuController(mixer, () => 0);
+    ctl.addUnit('PreSonus FP2', profileForPort('PreSonus FP2')!, fakeIo().io);
+    ctl.handleInput('PreSonus FP2', press(0x19));
+    move(ctl, 'PreSonus FP2', 0, 16383);
+    ctl.handleInput('PreSonus FP2', press(0x18));
+    move(ctl, 'PreSonus FP2', 0, 0);
+    expect(calls).toEqual(['vol LINE2 100', 'vol LINE1 0']);
+  });
+
   it('is one strip that banks by one, and strips it lacks do nothing', () => {
     const { mixer, calls } = fakeMixer();
     const ctl = new McuController(mixer, () => 0);

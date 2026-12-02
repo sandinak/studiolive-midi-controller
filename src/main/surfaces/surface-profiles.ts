@@ -45,6 +45,11 @@ export interface SurfaceProfile {
   slotPorts?: number;
   /** Faders without touch sense (or no faders): moves are taken without a touch. */
   noTouch?: boolean;
+  /**
+   * Extra buttons that bank one channel left and right, for a surface whose
+   * own channel buttons send other notes. They count as the console's.
+   */
+  channelButtons?: [number, number];
 }
 
 const MAIN = 0x14 as const;
@@ -84,7 +89,9 @@ export const SURFACE_PROFILES: SurfaceProfile[] = [
   // ---- PreSonus -------------------------------------------------------------
   // FaderPort 2 (2018): one Mackie-style strip, no display. Its port is "PreSonus FP2".
   { id: 'faderport2', label: 'PreSonus FaderPort 2', match: /presonusfp2|faderport2/,
-    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: false, strips: 1 },
+    deviceId: MAIN, extender: false, lcd: false, xtouchColors: false, dualMode: false, strips: 1,
+    // Prev / Next send SELECT 1 / SELECT 2 (seen on the hardware 2026-12-02).
+    channelButtons: [0x18, 0x19] },
 
   // ---- Anything that says what it is ------------------------------------------
   { id: 'mcu-xt', label: 'Mackie Control extender', match: /mackiecontrolxt|mcuxt|mackiecontrolextender/,
