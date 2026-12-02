@@ -410,6 +410,22 @@ describe('MappingEngine', () => {
       expect(engine.getMidiFeedbackEnabled()).toBe(true);
     });
 
+    it('control-surface automapping is on unless a preset turned it off', () => {
+      engine.loadPreset(writeTempPreset({ name: 'P', version: '1.0', mappings: [] }));
+      expect(engine.getControlSurfacesEnabled()).toBe(true);
+
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preset-'));
+      const file = path.join(dir, 'surfaces.json');
+      engine.savePreset(file, 'Surfaces');
+      // On is the default, so it is not written at all.
+      expect(JSON.parse(fs.readFileSync(file, 'utf-8'))).not.toHaveProperty('controlSurfaces');
+
+      engine.setControlSurfacesEnabled(false);
+      const engine2 = new MappingEngine();
+      engine2.loadPreset(file);
+      expect(engine2.getControlSurfacesEnabled()).toBe(false);
+    });
+
     it('defaults levelVisibility to "none" when not present in preset', () => {
       const file = writeTempPreset({ name: 'P', version: '1.0', mappings: [] });
       engine.loadPreset(file);

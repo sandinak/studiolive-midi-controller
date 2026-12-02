@@ -167,6 +167,9 @@ export class MixerManager extends EventEmitter {
           color: 'color', username: 'name', mute: 'mute',
           solo: 'solo', icon: 'icon', lr: 'lr',
           inputsrc: 'inputsrc', link: 'link',
+          // Pan has no UI consumer yet (the renderer ignores unknown types);
+          // control surfaces use it to keep their V-Pot rings in step.
+          pan: 'pan', stereopan: 'pan',
         };
         const type = propMap[prop];
         if (type) {
@@ -803,6 +806,40 @@ export class MixerManager extends EventEmitter {
     try {
       return this.client.getLevel(channel);
     } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * Fader position 0-100 for any channel type, DCAs included. The client's
+   * getLevel reports DCA (filtergroup) faders as 0-1 floats; everything else
+   * is already 0-100.
+   */
+  getFaderLevel(channel: ChannelSelector): number | null {
+    const raw = this.getLevel(channel);
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+    return channel.type === ('DCA' as any) ? this.normalizeDcaLevel(raw) : Math.min(100, Math.max(0, raw));
+  }
+
+  /**
+   * Channel pan 0-100 (50 = centre) from mixer state, or null when unknown.
+   * For a stereo-linked channel this is the stereo width, as setPan sets.
+   * The console stores it as a 0-1 float; a value already above 1 is taken
+   * as 0-100.
+   */
+  getChannelPan(type: string, channel: number): number | null {
+    if (!this.client) return null;
+    try {
+      const state = (this.client as any).state;
+      const base = `${type.toLowerCase()}.ch${channel}`;
+      // A stereo-linked channel's "pan" is its width, kept in stereopan: that
+      // is what setPan writes for it, while plain pan sits unused at 0.5.
+      const linked = this.getChannelLink(type, channel) === true;
+      let pan = state?.get(`${base}.${linked ? 'stereopan' : 'pan'}`);
+      if (pan instanceof Buffer && pan.length >= 4) pan = pan.readFloatLE(0);
+      if (typeof pan !== 'number' || !Number.isFinite(pan)) return null;
+      return pan <= 1 ? pan * 100 : Math.min(100, pan);
+    } catch {
       return null;
     }
   }

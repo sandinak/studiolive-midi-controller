@@ -21,6 +21,8 @@ export class MappingEngine extends EventEmitter {
   private levelVisibility: 'none' | 'indicator' | 'meter' = 'none';
   private peakHold: boolean = false;
   private faderStacking: boolean = false;
+  private controlSurfaces: boolean = true;
+  private surfaceAssignment: NonNullable<MappingPreset['surfaceAssignment']> = {};
 
   // O(1) lookup structures — rebuilt on every mappings mutation
   private midiLookup: Map<string, MidiMapping> = new Map();
@@ -128,6 +130,8 @@ export class MappingEngine extends EventEmitter {
       this.levelVisibility = preset.levelVisibility || 'none';
       this.peakHold = preset.peakHold || false;
       this.faderStacking = preset.faderStacking || false;
+      this.controlSurfaces = preset.controlSurfaces !== false;
+      this.surfaceAssignment = sanitizeAssignment(preset.surfaceAssignment);
 
       this.rebuildLookup();
       this.emit('preset-loaded', preset);
@@ -157,6 +161,9 @@ export class MappingEngine extends EventEmitter {
       levelVisibility: this.levelVisibility !== 'none' ? this.levelVisibility : undefined,
       peakHold: this.peakHold || undefined,
       faderStacking: this.faderStacking || undefined,
+      // Only written when off, so presets from before this field read as on.
+      controlSurfaces: this.controlSurfaces ? undefined : false,
+      surfaceAssignment: Object.keys(this.surfaceAssignment).length > 0 ? this.surfaceAssignment : undefined,
       mappings: this.mappings
     };
 
@@ -544,6 +551,24 @@ export class MappingEngine extends EventEmitter {
     this.autoSavePreset();
   }
 
+  getControlSurfacesEnabled(): boolean {
+    return this.controlSurfaces;
+  }
+
+  setControlSurfacesEnabled(v: boolean): void {
+    this.controlSurfaces = v;
+    this.autoSavePreset();
+  }
+
+  getSurfaceAssignment(): NonNullable<MappingPreset['surfaceAssignment']> {
+    return { ...this.surfaceAssignment };
+  }
+
+  setSurfaceAssignment(a: unknown): void {
+    this.surfaceAssignment = { ...this.surfaceAssignment, ...sanitizeAssignment(a) };
+    this.autoSavePreset();
+  }
+
   getFaderStacking(): boolean {
     return this.faderStacking;
   }
@@ -552,4 +577,15 @@ export class MappingEngine extends EventEmitter {
     this.faderStacking = v;
     this.autoSavePreset();
   }
+}
+
+/** Keep only known groups with a known owner — a preset file is user-editable. */
+function sanitizeAssignment(a: unknown): NonNullable<MappingPreset['surfaceAssignment']> {
+  const out: NonNullable<MappingPreset['surfaceAssignment']> = {};
+  if (!a || typeof a !== 'object') return out;
+  for (const g of ['strips', 'master', 'select', 'rec'] as const) {
+    const v = (a as Record<string, unknown>)[g];
+    if (v === 'console' || v === 'daw') out[g] = v;
+  }
+  return out;
 }
