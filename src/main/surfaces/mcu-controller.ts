@@ -96,6 +96,29 @@ export const LAYERS: LayerDef[] = [
 /** The buttons that pick a layer. They travel with the strips when the surface is shared. */
 export const LAYER_NOTES: ReadonlySet<number> = new Set(LAYERS.flatMap(l => l.notes));
 
+const DEFAULT_LAYER_BUTTONS: ReadonlyMap<number, StripType> = new Map(LAYERS.flatMap(l => l.notes.map(n => [n, l.type] as const)));
+const layerButtonCache = new WeakMap<SurfaceProfile, ReadonlyMap<number, StripType>>();
+
+/**
+ * Note -> layer for a surface. A profile with its own `layerButtons` uses
+ * only those (the iCON P1-M has none of the labelled layer buttons); others
+ * use the global-view buttons and F1-F6.
+ */
+export function layerButtonsFor(profile: SurfaceProfile): ReadonlyMap<number, StripType> {
+  if (!profile.layerButtons) return DEFAULT_LAYER_BUTTONS;
+  let map = layerButtonCache.get(profile);
+  if (!map) {
+    map = new Map(Object.entries(profile.layerButtons).map(([type, note]) => [note as number, type as StripType]));
+    layerButtonCache.set(profile, map);
+  }
+  return map;
+}
+
+/** The layer buttons of a surface as a set, for routing. */
+export function layerNotesFor(profile: SurfaceProfile): ReadonlySet<number> {
+  return new Set(layerButtonsFor(profile).keys());
+}
+
 /** How long a value stays on the LCD's bottom row after it was changed. */
 const VALUE_HOLD_MS = 1500;
 /** After we move a level, ignore the console echoing it back for this long (surfaces without touch sense). */
@@ -314,9 +337,9 @@ export class McuController {
       case McuNote.CHANNEL_RIGHT: return this.moveBank(1);
     }
 
-    const layerIdx = LAYERS.findIndex(l => l.notes.includes(note));
-    if (layerIdx >= 0) {
-      this.setLayer(LAYERS[layerIdx].type);
+    const layerType = layerButtonsFor(unit.profile).get(note);
+    if (layerType) {
+      this.setLayer(layerType);
       return true;
     }
     return false;
@@ -428,7 +451,7 @@ export class McuController {
           u.io.send(encodeLed(McuNote.SOLO + strip, 'off'));
           u.io.send(encodeRingOff(strip));
         }
-        if (!u.profile.extender) for (const l of LAYERS) for (const note of l.notes) u.io.send(encodeLed(note, 'off'));
+        if (!u.profile.extender) for (const note of layerButtonsFor(u.profile).keys()) u.io.send(encodeLed(note, 'off'));
       }
     }
     this.ownsStrips = strips;
@@ -534,8 +557,8 @@ export class McuController {
   private renderLayerLeds(u: Unit): void {
     if (u.profile.extender) return;
     const active = this.layer();
-    for (const l of LAYERS) {
-      for (const note of l.notes) this.sendCached(u, `layer${note}`, encodeLed(note, l === active ? 'on' : 'off'));
+    for (const [note, type] of layerButtonsFor(u.profile)) {
+      this.sendCached(u, `layer${note}`, encodeLed(note, type === active.type ? 'on' : 'off'));
     }
     for (const msg of encodeAssignment(active.code)) this.sendCached(u, `assign${(msg as any).controller}`, msg);
   }
