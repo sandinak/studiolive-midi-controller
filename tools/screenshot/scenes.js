@@ -86,7 +86,15 @@ module.exports = [
     name: 'midi-modal',
     setup: `if (typeof showMidiSelect === 'function') showMidiSelect();`,
     clip: '#midi-select-modal .modal-content',
-    settle: 600,
+    // The MIDI window fills in after async device and surface lookups; 600 ms
+    // was not enough on the Linux host.
+    settle: 2000,
+  },
+  {
+    name: 'control-surfaces',
+    setup: `if (typeof showMidiSelect === 'function') showMidiSelect();`,
+    clip: '#control-surfaces-panel',
+    settle: 2000,
   },
   {
     name: 'mappings-list',

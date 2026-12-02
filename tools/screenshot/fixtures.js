@@ -209,6 +209,15 @@ const HANDLERS = {
   'get-connected-midi-devices': () => CONNECTED_MIDI,
   'get-midi-device-colors': () => MIDI_DEVICE_COLORS,
   'get-tuio-port': () => 3333,
+  'get-control-surfaces': () => ({
+    enabled: true,
+    mode: 'console',
+    assignment: { strips: 'console', master: 'console', select: 'daw', rec: 'daw' },
+    surfaces: [
+      { name: 'iCON P1-M Port 1', label: 'iCON P1-M', state: 'active', strips: [1, 8], layer: 'LINE', output: true, dawPort: 'StudioLive Bridge', dawSeen: true },
+      { name: 'PreSonus FP2', label: 'PreSonus FaderPort 2', state: 'active', strips: [9, 9], layer: 'LINE', output: true, dawPort: 'StudioLive Bridge 2', dawSeen: false },
+    ],
+  }),
 
   // --- discovery ----------------------------------------------------------
   'get-discovered-mixers': () => [

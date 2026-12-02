@@ -138,6 +138,12 @@ async function capture(win, scene) {
     }
   }
 
+  // A hidden window does not repaint on its own schedule; on the slower Linux
+  // host a capture could return the frame from before the scene's modal
+  // opened. Ask for a repaint and wait for two animation frames first.
+  try { win.webContents.invalidate(); } catch { /* not an offscreen window */ }
+  await win.webContents.executeJavaScript(
+    'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))', true);
   const image = rect ? await win.webContents.capturePage(rect) : await win.webContents.capturePage();
   const file = path.join(OUT_DIR, `${scene.name}.png`);
   fs.writeFileSync(file, image.toPNG());
