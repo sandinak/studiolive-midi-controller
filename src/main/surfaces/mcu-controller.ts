@@ -116,7 +116,7 @@ export function layerButtonsFor(profile: SurfaceProfile): ReadonlyMap<number, St
 
 /** The layer buttons of a surface as a set, for routing. */
 export function layerNotesFor(profile: SurfaceProfile): ReadonlySet<number> {
-  return new Set(layerButtonsFor(profile).keys());
+  return new Set([...layerButtonsFor(profile).keys(), ...(profile.channelButtons ?? [])]);
 }
 
 /** How long a value stays on the LCD's bottom row after it was changed. */
@@ -339,6 +339,9 @@ export class McuController {
   }
 
   private handleButton(unit: Unit, note: number): boolean {
+    const channel = unit.profile.channelButtons;
+    if (channel && note === channel[0]) return this.moveBank(-1);
+    if (channel && note === channel[1]) return this.moveBank(1);
     const stripButton = (base: number) => note >= base && note < base + stripsOf(unit) ? note - base : -1;
 
     let s = stripButton(McuNote.MUTE);
