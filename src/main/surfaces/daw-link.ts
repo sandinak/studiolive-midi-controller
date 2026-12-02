@@ -90,9 +90,10 @@ function mcuCommand(bytes: number[]): number {
   return MCU_HEADER.every((b, i) => bytes[i] === b) ? bytes[5] ?? -1 : -1;
 }
 
-/** LCD write (0x12) or Behringer scribble colours: drawing, not conversation. */
+/** LCD write (0x12) or scribble colours (0x72, or Behringer's 4C): drawing, not conversation. */
 function isDrawingSysex(bytes: number[]): boolean {
-  if (mcuCommand(bytes) === 0x12) return true;
+  const cmd = mcuCommand(bytes);
+  if (cmd === 0x12 || cmd === 0x72) return true;
   return bytes[1] === 0x00 && bytes[2] === 0x20 && bytes[3] === 0x32 && bytes[5] === 0x4c;
 }
 
