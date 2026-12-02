@@ -44,6 +44,8 @@ describe('control groups', () => {
   it('sorts what the DAW draws', () => {
     expect(groupOf(lcd(0x14, 0, 'Audio 1'))).toBe('strips');
     expect(groupOf({ type: 'sysex', bytes: [0xf0, 0, 0x20, 0x32, 0x14, 0x4c, 1, 2, 3, 4, 5, 6, 7, 1, 0xf7] })).toBe('strips');
+    // Logic's own colour message, as it sent it to the bridge.
+    expect(groupOf({ type: 'sysex', bytes: [0xf0, 0, 0, 0x66, 0x15, 0x72, 4, 4, 4, 4, 4, 2, 2, 4, 0xf7] })).toBe('strips');
     expect(groupOf({ type: 'sysex', bytes: [0xf0, 0, 0, 0x66, 0x14, 0x00, 0xf7] })).toBe('handshake');
     expect(groupOf({ type: 'channel aftertouch', channel: 0, pressure: 0x1c })).toBe('strips');
     expect(groupOf(cc(0x30))).toBe('strips');       // ring
@@ -94,6 +96,13 @@ describe('DawShadow', () => {
     const text = String.fromCharCode(...bytes.slice(7, -1));
     expect(text.slice(0, 14)).toBe('Audio 1Bass   ');
     expect(text.slice(56, 59)).toBe('Vol');
+  });
+
+  it("keeps Logic's Mackie colour message as sent", () => {
+    const s = new DawShadow();
+    const colors = [0xf0, 0, 0, 0x66, 0x14, 0x72, 4, 4, 1, 1, 3, 3, 7, 7, 0xf7];
+    s.record({ type: 'sysex', bytes: colors });
+    expect(s.replay()).toEqual([{ type: 'sysex', bytes: colors }]);
   });
 
   it('keeps Behringer colours as sent', () => {

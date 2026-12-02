@@ -189,15 +189,17 @@ function sevenSegment(ch: string): number {
 }
 
 /**
- * Behringer X-Touch scribble-strip colours (firmware 1.15+):
- * F0 00 20 32 <dev> 4C <c0..c7> F7, dev 0x14 main / 0x15 extender.
- * Other MCU surfaces ignore this manufacturer-specific sysex.
+ * X-Touch scribble-strip colours in Mackie Control mode:
+ * F0 00 00 66 <dev> 72 <c0..c7> F7, dev 0x14 main / 0x15 extender. This is
+ * what Logic sends (seen on the bridge 2026-12-02). Behringer's own
+ * F0 00 20 32 <dev> 4C form is for its Xctl mode; in MC mode the X-Touch
+ * ignored it and the strips stayed dark.
  */
 export const XTOUCH_COLORS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
 
 export function encodeXTouchColors(deviceId: McuDeviceId, colors: number[]): number[] {
   const padded = Array.from({ length: MCU_STRIPS }, (_, i) => clamp(colors[i] ?? 7, 0, 7));
-  return [0xf0, 0x00, 0x20, 0x32, deviceId, 0x4c, ...padded, 0xf7];
+  return [0xf0, 0x00, 0x00, 0x66, deviceId, 0x72, ...padded, 0xf7];
 }
 
 /**

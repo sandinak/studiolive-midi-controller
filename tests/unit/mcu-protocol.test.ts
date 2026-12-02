@@ -99,7 +99,7 @@ describe('feedback encoders', () => {
   });
 
   it('X-Touch colour sysex is padded to eight strips', () => {
-    expect(encodeXTouchColors(0x14, [1, 2])).toEqual([0xf0, 0x00, 0x20, 0x32, 0x14, 0x4c, 1, 2, 7, 7, 7, 7, 7, 7, 0xf7]);
+    expect(encodeXTouchColors(0x14, [1, 2])).toEqual([0xf0, 0x00, 0x00, 0x66, 0x14, 0x72, 1, 2, 7, 7, 7, 7, 7, 7, 0xf7]);
   });
 
   it('console colours land on the nearest X-Touch colour', () => {

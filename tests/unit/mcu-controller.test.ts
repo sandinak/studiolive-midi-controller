@@ -58,7 +58,7 @@ describe('McuController', () => {
     expect(sent).toContainEqual({ type: 'noteon', channel: 0, note: McuNote.INPUTS, velocity: 127 });
     const top = bytes.find(b => b[4] === 0x14 && b[5] === 0x12 && b[6] === 0)!;
     expect(lcdText(top).startsWith('Kick   Ch 2   ')).toBe(true);
-    const colors = bytes.find(b => b[1] === 0x00 && b[2] === 0x20 && b[5] === 0x4c)!;
+    const colors = bytes.find(b => b[3] === 0x66 && b[5] === 0x72)!;
     expect(colors[6]).toBe(1);   // red
   });
 
