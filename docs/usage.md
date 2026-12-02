@@ -303,6 +303,7 @@ A DAW control surface that speaks **Mackie Control** drives the console with no 
 | BANK ◀ ▶ | Move every strip by a bank (8, or 16 with an extender) |
 | CHANNEL ◀ ▶ | Move by one channel |
 | INPUTS / AUX / BUSSES / OUTPUTS / AUDIO TRACKS / USER, or F1-F6 | Layer: inputs, aux mixes, FX buses, subgroups, FX returns, DCAs. The two-letter display shows which (IN, AU, FX, SU, FR, DC) |
+| iCON P1-M: rows 3-4 of the 4x4 grid | The P1-M has none of the buttons above. TRIM inputs, GROUP aux mixes, NAME/VALUE FX buses, SMPTE/BEATS subgroups, LATCH FX returns, MARKER DCAs. Rows 1-2 (PAN, PLUG-IN, EQ, INSTRUMENT, SAVE, UNDO, TRACK, SEND) and NUDGE stay with Logic, and GLOBAL is the mode button |
 
 The top row of the LCD carries the channel name and the bottom row its number, which briefly shows the level or pan while you change it. The surface's meters follow the input signals on the inputs layer. Layers the console doesn't have (subgroups on a 16R, say) are skipped. Strips past the last channel go dark.
 

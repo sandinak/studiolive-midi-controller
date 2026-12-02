@@ -11,7 +11,7 @@
 
 import * as easymidi from 'easymidi';
 import { EventEmitter } from 'events';
-import { McuController, LAYER_NOTES, type SurfaceMixer } from './mcu-controller';
+import { McuController, layerNotesFor, type SurfaceMixer } from './mcu-controller';
 import { profileForPort, findOutputFor, type SurfaceProfile } from './surface-profiles';
 import { encodeLed, type RawMidi } from './mcu-protocol';
 import {
@@ -195,14 +195,14 @@ export class SurfaceManager extends EventEmitter {
    * lit LEDs and is redrawn by the controller.
    */
   private handOver(before: (g: ControlGroup) => Owner): void {
-    const changed = (msg: LinkMsg) => {
-      const g = groupOf(msg, LAYER_NOTES);
+    const changed = (p: OpenPort, msg: LinkMsg) => {
+      const g = groupOf(msg, layerNotesFor(p.profile));
       return g !== 'handshake' && before(g) !== this.owner(g) ? this.owner(g) : null;
     };
     // 1. Put out the DAW's LEDs in the parts the console gains, before it draws there.
     for (const p of this.ports.values()) {
       for (const msg of p.daw?.shadow.replay() ?? []) {
-        if (changed(msg) === 'console' && msg.type === 'noteon' && msg.velocity > 0) this.toSurface(p, { ...msg, velocity: 0 });
+        if (changed(p, msg) === 'console' && msg.type === 'noteon' && msg.velocity > 0) this.toSurface(p, { ...msg, velocity: 0 });
       }
     }
     // 2. The console lets go of, or redraws, its parts.
@@ -210,7 +210,7 @@ export class SurfaceManager extends EventEmitter {
     // 3. The DAW's last drawing goes back on the parts it gains.
     for (const p of this.ports.values()) {
       for (const msg of p.daw?.shadow.replay() ?? []) {
-        if (changed(msg) === 'daw') this.toSurface(p, msg);
+        if (changed(p, msg) === 'daw') this.toSurface(p, msg);
       }
     }
     this.emitStatus();
@@ -353,7 +353,7 @@ export class SurfaceManager extends EventEmitter {
       return;
     }
 
-    if (this.owner(groupOf(msg, LAYER_NOTES)) === 'daw') {
+    if (this.owner(groupOf(msg, layerNotesFor(port.profile))) === 'daw') {
       this.toDaw(port, msg);
       return;
     }
@@ -383,7 +383,7 @@ export class SurfaceManager extends EventEmitter {
 
     // The mode LED is ours.
     if ((msg.type === 'noteon' || msg.type === 'noteoff') && msg.note === this.modeNote) return;
-    if (this.owner(groupOf(msg, LAYER_NOTES)) === 'daw') this.toSurface(port, msg);
+    if (this.owner(groupOf(msg, layerNotesFor(port.profile))) === 'daw') this.toSurface(port, msg);
   }
 
   private drawModeLed(port: OpenPort): void {
@@ -414,7 +414,7 @@ export class SurfaceManager extends EventEmitter {
     this.applyOwnership();
     if (port.daw) {
       for (const msg of port.daw.shadow.replay()) {
-        const g = groupOf(msg, LAYER_NOTES);
+        const g = groupOf(msg, layerNotesFor(port.profile));
         if (g !== 'handshake' && this.owner(g) === 'daw') this.toSurface(port, msg);
       }
     }

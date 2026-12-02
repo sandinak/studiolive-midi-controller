@@ -176,21 +176,39 @@ describe('McuController', () => {
     const { mixer, calls } = fakeMixer();
     const ctl = new McuController(mixer, now);
     const { io, sent } = fakeIo();
-    ctl.addUnit('iCON P1-M', P1M, io);
+    ctl.addUnit('X-Touch', XTOUCH, io);
 
-    ctl.handleInput('iCON P1-M', press(McuNote.AUX));
+    ctl.handleInput('X-Touch', press(McuNote.AUX));
     expect(ctl.layerType).toBe('AUX');
-    ctl.handleInput('iCON P1-M', { type: 'pitch', channel: 1, value: 0 });
+    ctl.handleInput('X-Touch', { type: 'pitch', channel: 1, value: 0 });
     // Aux masters have no solo or pan here: those controls do nothing.
-    ctl.handleInput('iCON P1-M', press(McuNote.SOLO + 1));
-    ctl.handleInput('iCON P1-M', { type: 'cc', channel: 0, controller: 0x11, value: 1 });
+    ctl.handleInput('X-Touch', press(McuNote.SOLO + 1));
+    ctl.handleInput('X-Touch', { type: 'cc', channel: 0, controller: 0x11, value: 1 });
     expect(calls).toEqual(['vol AUX2 0']);
 
-    ctl.handleInput('iCON P1-M', press(McuNote.F1 + 3));   // subgroups: none on this console
+    ctl.handleInput('X-Touch', press(McuNote.F1 + 3));   // subgroups: none on this console
     expect(ctl.layerType).toBe('AUX');
-    ctl.handleInput('iCON P1-M', press(McuNote.F1 + 5));
+    ctl.handleInput('X-Touch', press(McuNote.F1 + 5));
     expect(ctl.layerType).toBe('DCA');
     expect(sent).toContainEqual({ type: 'cc', channel: 0, controller: 0x4b, value: 4 });   // "D"
+  });
+
+  it('switches layers on the iCON P1-M from rows 3-4 of its 4x4 grid', () => {
+    const { mixer } = fakeMixer();
+    const ctl = new McuController(mixer, now);
+    const { io, sent } = fakeIo();
+    ctl.addUnit('iCON P1-M', P1M, io);
+
+    ctl.handleInput('iCON P1-M', press(0x4f));   // GROUP
+    expect(ctl.layerType).toBe('AUX');
+    expect(sent).toContainEqual({ type: 'noteon', channel: 0, note: 0x4f, velocity: 127 });
+    ctl.handleInput('iCON P1-M', press(0x54));   // MARKER
+    expect(ctl.layerType).toBe('DCA');
+    ctl.handleInput('iCON P1-M', press(0x4c));   // TRIM
+    expect(ctl.layerType).toBe('LINE');
+    // The labelled buttons the P1-M doesn't have are not layer buttons on it.
+    expect(ctl.handleInput('iCON P1-M', press(McuNote.F1 + 1))).toBe(false);
+    expect(ctl.layerType).toBe('LINE');
   });
 
   it('strips past the last channel are dark and inert', () => {

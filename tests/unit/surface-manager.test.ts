@@ -241,6 +241,22 @@ describe('SurfaceManager', () => {
       expect(sent(dawOut)).toHaveLength(1);
     });
 
+    it("on the iCON P1-M, the grid's layer buttons go to the console and the rest to Logic", () => {
+      mgr.closeAll();
+      opened.inputs.length = 0; opened.outputs.length = 0;
+      mock.__setMockInputs(['iCON P1-M Port 1']);
+      mock.__setMockOutputs(['iCON P1-M Port 1']);
+      mgr = new SurfaceManager(mixer(calls));
+      mgr.poll();
+      const pIn = inputNamed('iCON P1-M Port 1');
+      const pDaw = opened.outputs.find(o => o.name === 'StudioLive Bridge');
+      pDaw.send.mockClear();
+      pIn.emit('noteon', { channel: 0, note: 0x4f, velocity: 127 });   // GROUP: aux layer
+      expect(mgr.status()[0].layer).toBe('AUX');
+      pIn.emit('noteon', { channel: 0, note: 0x2a, velocity: 127 });   // PAN: Logic's
+      expect(sent(pDaw)).toEqual([['noteon', { channel: 0, note: 0x2a, velocity: 127 }]]);
+    });
+
     it('can run with the DAW link off', () => {
       mgr.closeAll();
       opened.inputs.length = 0; opened.outputs.length = 0;

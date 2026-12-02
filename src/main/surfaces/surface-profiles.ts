@@ -6,6 +6,7 @@
 // specific names come first.
 
 import type { McuDeviceId } from './mcu-protocol';
+import type { StripType } from './mcu-controller';
 
 export interface SurfaceProfile {
   id: string;
@@ -29,6 +30,11 @@ export interface SurfaceProfile {
   dualMode: boolean;
   /** Channel strips on the unit when not 8. */
   strips?: number;
+  /**
+   * The buttons that pick a layer, when the surface lacks the usual ones
+   * (global-view buttons and F1-F6). Replaces the defaults entirely.
+   */
+  layerButtons?: Partial<Record<StripType, number>>;
 }
 
 const MAIN = 0x14 as const;
@@ -53,8 +59,15 @@ export const SURFACE_PROFILES: SurfaceProfile[] = [
     deviceId: EXT, extender: true, lcd: true, xtouchColors: false, dualMode: false },
   { id: 'icon-platform-x', label: 'iCON Platform X+', match: /platformx/,
     deviceId: EXT, extender: true, lcd: true, xtouchColors: false, dualMode: false },
+  // The 4x4 grid, as captured 2026-12-02 (row by row from top left):
+  //   PAN 2A  PLUG-IN 2B  EQ 2C          INSTRUMENT 2D
+  //   SAVE 50 UNDO 51     TRACK 28       SEND 29
+  //   TRIM 4C GROUP 4F    NAME/VALUE 34  SMPTE 35
+  //   LATCH 4E GLOBAL 33  MARKER 54      NUDGE 55
+  // Rows 1-2 stay Logic's; rows 3-4 pick the console layer; GLOBAL is the mode button.
   { id: 'icon-p1m', label: 'iCON P1-M', match: /p1m/,
-    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
+    deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false,
+    layerButtons: { LINE: 0x4c, AUX: 0x4f, FX: 0x34, SUB: 0x35, FXRETURN: 0x4e, DCA: 0x54 } },
   { id: 'icon-p1nano', label: 'iCON P1-Nano', match: /p1nano/,
     deviceId: MAIN, extender: false, lcd: true, xtouchColors: false, dualMode: false },
   { id: 'icon-platform-m', label: 'iCON Platform M+', match: /platformm/,
