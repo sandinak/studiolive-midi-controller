@@ -102,7 +102,12 @@ export function normalizePortName(name: string): string {
  * attaching to that would be a second, silent copy of the same surface.
  */
 function isSecondaryPort(name: string): boolean {
-  return /^midi(in|out)[2-9]\b/i.test(name.trim()) || /\bport\s*[2-9]\s*$/i.test(name.trim());
+  const n = name.trim();
+  return /^midi(in|out)[2-9]\b/i.test(n) || /\bport\s*[2-9]\s*$/i.test(n)
+    // The full-size X-Touch shows "X-Touch INT" (its Mackie port) and
+    // "X-Touch EXT" (its rear MIDI DIN sockets), seen on macOS 2026-12-02.
+    // The Extender is "X-Touch-Ext", with a hyphen.
+    || /^x-touch ext\b/i.test(n);
 }
 
 export function profileForPort(name: string): SurfaceProfile | null {
