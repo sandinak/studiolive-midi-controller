@@ -181,7 +181,7 @@
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.12",
     "electron": "^44.9.1",
     "electron-builder": "^26.15.3",
     "jest": "^30.5.2",
