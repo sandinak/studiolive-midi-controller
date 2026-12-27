@@ -30,7 +30,7 @@ console. Windows has shipped for several releases having never been run at all
 beyond compiling. Linux has never been run interactively, but since 1.9.0 the
 hardware harness has run the real main process headless under xvfb on an Intel
 Linux host, connecting to both bench consoles and completing full backups — 31 of
-31 checks on a 16R and on a 32R.
+31 checks on a 16R and on a 32R, repeated for 1.10.0 on Electron 44.9.1.
 
 | | macOS | Windows | Linux x64 | Linux arm64 / Pi |
 |---|---|---|---|---|

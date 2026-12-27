@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.10.0] - 2026-12-27
 
 ### Security
-- **Electron 44.7.0 → 44.9.1.** Chromium moves on within 152, and 44.9.1 blocks a set of compromised eMudhra certificates (GHSA-jr5w-w6x2-84p9) in both Chromium and Node. The app talks to the mixer over the local network without TLS, so that hole was hard to reach here, but the runtime ships inside the app and its fixes are the ones that reach users. The same updates fix clicks to a background app being dropped on macOS.
+- **Electron 44.7.0 → 44.9.1.** Chromium moves on within 152, and 44.9.1 blocks a set of compromised eMudhra certificates (GHSA-jr5w-w6x2-84p9) in both Chromium and Node. The app talks to the mixer over the local network without TLS, so that hole was hard to reach here, but the runtime ships inside the app and its fixes are the ones that reach users. Verified with the full suite and the hardware harness on both bench consoles: 31 of 31 on the 16R and on the 32R, console contents unchanged. The same updates fix clicks to a background app being dropped on macOS.
 - **Build tools: `fast-uri`, `undici`, `cross-spawn` and `http-cache-semantics`** to releases that clear their advisories. None of them ship in the app.
 
 ### Added
@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The hardware harness leaves control surfaces alone.** It runs the real app with a fresh profile, where automapping is on, so on a machine with an X-Touch plugged in it would have taken the surface over. The app is now told there are no MIDI devices for the run.
+- **The hardware harness keeps out of the user's profiles on macOS too.** It moved `userData`, but on a Mac the app reads its profiles from `StudioLive Midi Controller` under Application Support, so a run there would have loaded the real default profile. Both locations now point into the run's own temporary folder.
 
 ## [1.9.0] - 2026-10-15
 

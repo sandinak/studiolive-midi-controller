@@ -53,7 +53,15 @@ const backupPath = path.join(workDir, 'harness-backup.bak');
 // on a machine that has been used with another console, that profile wins the
 // race against the connect this harness asks for, and every check then runs
 // against the wrong console or none at all.
-app.setPath('userData', path.join(workDir, 'userData'));
+//
+// Both paths, because on macOS the app keeps its profiles under `appData`
+// (`StudioLive Midi Controller`), not in `userData`. Moving only the latter
+// would leave a Mac run reading the real default profile.
+for (const name of ['appData', 'userData']) {
+  const dir = path.join(workDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath(name, dir);
+}
 
 // ─── Dialog stubs ──────────────────────────────────────────────────────────
 //
