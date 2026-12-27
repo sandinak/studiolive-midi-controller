@@ -9,10 +9,12 @@
  * the file dialogs, the progress events and the renderer wiring had never run
  * against a console at all. That plumbing is what users actually touch.
  *
- * So this loads the **real main process**, with two things replaced:
+ * So this loads the **real main process**, with three things replaced:
  *
  *   - `dialog.showSaveDialog` / `showOpenDialog` answer with fixed paths, so
  *     nothing waits for a human.
+ *   - MIDI reports no devices, so a control surface plugged into the machine is
+ *     left alone.
  *   - The window is hidden, because nobody is watching it.
  *
  * Everything else is the shipping code: the same `ipcMain` handlers, the same
@@ -74,6 +76,19 @@ dialog.showOpenDialog = async () => {
     ? { canceled: true, filePaths: [] }
     : { canceled: false, filePaths: [next] };
 };
+
+// ─── No MIDI ───────────────────────────────────────────────────────────────
+//
+// The app automaps any Mackie Control surface it finds, and this harness runs
+// it with a fresh profile, where that is on. On a machine with an X-Touch
+// plugged in, a test run would take the surface over, redraw it, and leave its
+// faders one touch away from moving levels on the console under test. Nothing
+// checked here needs MIDI, so the app is told there is none. Replaced before
+// the app loads, for the same reason as the dialogs.
+
+const easymidi = require('easymidi');
+easymidi.getInputs = () => [];
+easymidi.getOutputs = () => [];
 
 // ─── Test bookkeeping ──────────────────────────────────────────────────────
 
