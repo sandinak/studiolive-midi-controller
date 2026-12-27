@@ -182,7 +182,7 @@ const HANDLERS = {
     license: 'MIT',
     homepage: 'https://github.com/sandinak/studiolive-midi-controller',
     electron: '44.9.1',
-    node: '24.21.0',
+    node: '24.22.0',
     chrome: '152.0.7977.167',
     platform: 'darwin arm64',
     apiLibrary: 'git+https://github.com/sandinak/presonus-studiolive-api.git#v1.11.0',
