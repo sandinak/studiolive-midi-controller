@@ -9,10 +9,12 @@
  * the file dialogs, the progress events and the renderer wiring had never run
  * against a console at all. That plumbing is what users actually touch.
  *
- * So this loads the **real main process**, with two things replaced:
+ * So this loads the **real main process**, with three things replaced:
  *
  *   - `dialog.showSaveDialog` / `showOpenDialog` answer with fixed paths, so
  *     nothing waits for a human.
+ *   - MIDI reports no devices, so a control surface plugged into the machine is
+ *     left alone.
  *   - The window is hidden, because nobody is watching it.
  *
  * Everything else is the shipping code: the same `ipcMain` handlers, the same
@@ -51,7 +53,15 @@ const backupPath = path.join(workDir, 'harness-backup.bak');
 // on a machine that has been used with another console, that profile wins the
 // race against the connect this harness asks for, and every check then runs
 // against the wrong console or none at all.
-app.setPath('userData', path.join(workDir, 'userData'));
+//
+// Both paths, because on macOS the app keeps its profiles under `appData`
+// (`StudioLive Midi Controller`), not in `userData`. Moving only the latter
+// would leave a Mac run reading the real default profile.
+for (const name of ['appData', 'userData']) {
+  const dir = path.join(workDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath(name, dir);
+}
 
 // ─── Dialog stubs ──────────────────────────────────────────────────────────
 //
@@ -74,6 +84,19 @@ dialog.showOpenDialog = async () => {
     ? { canceled: true, filePaths: [] }
     : { canceled: false, filePaths: [next] };
 };
+
+// ─── No MIDI ───────────────────────────────────────────────────────────────
+//
+// The app automaps any Mackie Control surface it finds, and this harness runs
+// it with a fresh profile, where that is on. On a machine with an X-Touch
+// plugged in, a test run would take the surface over, redraw it, and leave its
+// faders one touch away from moving levels on the console under test. Nothing
+// checked here needs MIDI, so the app is told there is none. Replaced before
+// the app loads, for the same reason as the dialogs.
+
+const easymidi = require('easymidi');
+easymidi.getInputs = () => [];
+easymidi.getOutputs = () => [];
 
 // ─── Test bookkeeping ──────────────────────────────────────────────────────
 

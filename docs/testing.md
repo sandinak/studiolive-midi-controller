@@ -30,7 +30,7 @@ console. Windows has shipped for several releases having never been run at all
 beyond compiling. Linux has never been run interactively, but since 1.9.0 the
 hardware harness has run the real main process headless under xvfb on an Intel
 Linux host, connecting to both bench consoles and completing full backups — 31 of
-31 checks on a 16R and on a 32R.
+31 checks on a 16R and on a 32R, repeated for 1.10.0 on Electron 44.9.1.
 
 | | macOS | Windows | Linux x64 | Linux arm64 / Pi |
 |---|---|---|---|---|
@@ -243,9 +243,10 @@ node tools/hw-integration/run.js 192.168.21.41 --keep   # leave the artifacts
 ```
 
 It loads the **real main process** — the same `ipcMain` handlers, the same
-preload allowlist, the same renderer functions the buttons call — with only two
+preload allowlist, the same renderer functions the buttons call — with only three
 things replaced: the file dialogs answer from a queue instead of waiting for a
-human, and the window is hidden. That is the gap nothing else closes. The unit
+human, the window is hidden, and MIDI reports no devices, so a control surface
+plugged into the machine is not taken over. That is the gap nothing else closes. The unit
 suite covers the modules, the CLI tools cover the protocol against hardware, and
 the screenshot harness preloads a *mock* `electronAPI`, so it proves the dialog
 renders and nothing about whether the IPC behind it works.
