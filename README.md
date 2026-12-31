@@ -14,6 +14,7 @@ MIDI control for Fender(PreSonus) StudioLive III mixers. Map DAW faders and auto
 - **All channel types** — LINE, AUX, FX, SUB, MAIN, DCA, mute groups
 - **Edit & Run modes** — lock the interface for performance; MIDI transport control for your DAW
 - **Control surface automapping** — plug in a Mackie Control surface (Behringer X-Touch and Extender, iCON P1-M / P1-X / Platform M+, X-Touch Compact and Mini in MC mode) and it drives the console with no mapping: motor faders, mute/solo LEDs, pan on the V-Pots, channel names and colours on the scribble strips, banking and layers
+- **Levels to lighting** — send every input's level and name to a lighting app as OSC, so lights can follow whoever is singing (qlcconsole's live inputs)
 - **Multi-touch via TUIO** — drive several faders at once from a tablet (TouchOSC, Lemur)
 - **Stereo linking** — automatic detection and paired fader display
 - **Auto-discovery** — UDP broadcast plus an active TCP subnet sweep, so mixers are found even when Universal Control is holding the discovery port

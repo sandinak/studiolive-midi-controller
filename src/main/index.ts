@@ -22,6 +22,7 @@ import { buildLevelFeedback } from './midi-feedback';
 import { subnetHosts, isInSubnet } from './net-utils';
 import { slugifyPresetName, presetPathFor, isWithinDirectory } from './preset-paths';
 import { TuioManager } from './tuio-manager';
+import { LevelSender, loadLevelTarget, saveLevelTarget } from './level-sender';
 import { SurfaceManager } from './surfaces/surface-manager';
 import type { SurfaceMixer, StripType } from './surfaces/mcu-controller';
 import { captureBackup, transportFromClient } from './console-backup-capture';
@@ -165,6 +166,16 @@ const midiManager = new MidiManager();
 const mixerManager = new MixerManager();
 const mappingEngine = new MappingEngine();
 const tuioManager = new TuioManager();
+/** Each input's level to another app over OSC (qlcconsole's live inputs). */
+const levelSender = new LevelSender({
+  isConnected: () => mixerManager.isConnected(),
+  inputCount: () => (mixerManager.getChannelCounts() as Record<string, number> | null)?.LINE ?? 0,
+  getName: (ch) => mixerManager.getChannelName('LINE', ch),
+  getMute: (ch) => mixerManager.getChannelMute('LINE', ch),
+  getFader: (ch) => mixerManager.getFaderLevel({ type: 'LINE' as any, channel: ch }),
+});
+/** Kept per computer, not in a profile: a shared one can't turn it on. */
+const levelTargetFile = () => path.join(app.getPath('userData'), 'levels-out.json');
 let currentPresetPath: string | null = null;
 
 /**
@@ -304,6 +315,8 @@ function createWindow() {
 
 // Initialize the application
 async function initializeApp() {
+
+  levelSender.setTarget(loadLevelTarget(levelTargetFile()));
 
   // Start TUIO multi-touch UDP listener
   tuioManager.start();
@@ -480,6 +493,7 @@ async function initializeApp() {
       lastSurfaceMeterSend = Date.now();
       surfaceManager.controller.onInputMeters(inputLevels);
     }
+    if (inputLevels && !mixerManager.isQuiet()) levelSender.onInputMeters(inputLevels);
     if (!inputLevels || !mainWindow) return;
     // Silence during a document transfer. Sixty IPC messages a second to the
     // renderer is the bulk of what starves a backup (plan §12).
@@ -774,6 +788,7 @@ app.on('before-quit', async (event) => {
   midiManager.disconnectAll();
   surfaceManager.closeAll(true);
   tuioManager.stop();
+  levelSender.close();
   await mixerManager.disconnect();
   app.exit(0);
 });
@@ -1146,6 +1161,18 @@ ipcMain.handle('get-connected-midi-devices', async () => {
 });
 
 ipcMain.handle('get-tuio-port', () => tuioManager.listenPort);
+
+ipcMain.handle('get-level-target', () => levelSender.status());
+
+ipcMain.handle('set-level-target', (_event, target: unknown) => {
+  const status = levelSender.setTarget(target);
+  try {
+    saveLevelTarget(levelTargetFile(), status);
+  } catch (err) {
+    console.warn('[Levels] Could not save where to send them:', err);
+  }
+  return status;
+});
 
 ipcMain.handle('get-control-surfaces', () => controlSurfaceInfo());
 

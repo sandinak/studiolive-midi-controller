@@ -281,6 +281,24 @@ Touches map onto the fader strip directly:
 
 If nothing happens, check that UDP 3333 isn't firewalled and that no other app is holding the port — it's a common default. On a conflict the app logs a warning at startup and runs without touch support.
 
+## Levels to Lighting (OSC)
+
+The app can send every input's level to another app while the show runs, so lights can follow whoever is singing. In qlcconsole they arrive as **Live inputs** (Connections ▸ Show control & sync), and its **Voices** effect uses them.
+
+1. In **⚙️ Preferences**, tick **Send input levels to a lighting app (OSC)**.
+2. Give the IP address of the computer the lighting app runs on. `127.0.0.1` is this one.
+3. Keep the port at 53200 unless the other app says otherwise (**UDP port 53200**).
+
+| | |
+|---|---|
+| Message | `/studiolive/line/<channel>`, type tags `,fs` |
+| Value | 0 to 1: the input meter over its 60 dB, before the fader. 0 for a channel that is muted or whose fader is all the way down |
+| Name | the channel's name on the console, UTF-8, at most 64 characters |
+| How often | 25 times a second, in OSC bundles that fit one network packet, also when nothing changes |
+| Stops | while the mixer is disconnected, and during a console backup or restore |
+
+It is off until you turn it on. The setting stays on this computer and is not part of the profile, so a profile from somebody else can't start it. It only sends to an address on your own network (127.x, 10.x, 172.16-31.x, 192.168.x, 169.254.x), because channel names are often people's names. Nothing comes back: the other app can't change the mix through it.
+
 ## Control Surfaces (Mackie Control)
 
 A DAW control surface that speaks **Mackie Control** drives the console with no mapping at all. Plug it in and, within a few seconds, the app recognises it by its MIDI port name and takes it over. The faders move to the console's levels, the mute and solo LEDs follow the console, and the scribble strips show channel names. An X-Touch also shows channel colours.
@@ -454,6 +472,7 @@ Click **⚙️ Preferences** to configure:
 - **Peak Hold** — Hold peak marker for 3 seconds (Meter mode only)
 - **Fader Stacking** — Wrap more than 16 channels into two rows
 - **Start in Run Mode** — Launch directly into Run mode
+- **Send Input Levels to a Lighting App** — see [Levels to Lighting](#levels-to-lighting-osc)
 
 ## MIDI Log
 
