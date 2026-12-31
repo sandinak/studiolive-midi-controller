@@ -2376,6 +2376,24 @@
           Launch directly in Run mode (controls active, editing locked)
         </small>
       </div>
+      <div class="form-group" style="margin-top: 20px;">
+        <label style="display: flex; align-items: center; cursor: pointer;">
+          <input type="checkbox" id="send-levels" style="margin-right: 10px; width: 18px; height: 18px; cursor: pointer;" />
+          <span>Send input levels to a lighting app (OSC)</span>
+        </label>
+        <small style="color: #888; display: block; margin-top: 5px;">
+          Each input's level and name, so lights can follow whoever is singing. Muted channels count as silent.
+        </small>
+        <div style="display: flex; gap: 10px; margin-top: 8px;">
+          <label style="flex: 3; font-size: 0.75rem; color: rgba(255,255,255,0.7)">IP address
+            <input type="text" id="send-levels-host" placeholder="127.0.0.1" spellcheck="false" autocomplete="off" maxlength="15" />
+          </label>
+          <label style="flex: 1; font-size: 0.75rem; color: rgba(255,255,255,0.7)">Port
+            <input type="number" id="send-levels-port" min="1" max="65535" value="53200" />
+          </label>
+        </div>
+        <small id="send-levels-status" style="color: #888; display: block; margin-top: 5px;"></small>
+      </div>
       <div class="modal-buttons">
         <button class="btn" onclick="hidePreferences()">Cancel</button>
         <button class="btn" onclick="savePreferences()">Save</button>
@@ -2553,6 +2571,7 @@
         <button class="btn help-tab" onclick="showHelpSection('mute-groups')">Mute Groups</button>
         <button class="btn help-tab" onclick="showHelpSection('touch')">Touch (TUIO)</button>
         <button class="btn help-tab" onclick="showHelpSection('surfaces')">Control Surfaces</button>
+        <button class="btn help-tab" onclick="showHelpSection('levels-out')">Levels to Lighting</button>
         <button class="btn help-tab" onclick="showHelpSection('presets')">Presets</button>
         <button class="btn help-tab" onclick="showHelpSection('troubleshooting')">Troubleshooting</button>
       </div>
@@ -3132,6 +3151,32 @@
           <li>Confirm the tablet and computer are on the same network and that UDP 3333 isn't firewalled</li>
           <li>Port 3333 is a common default — if another app already holds it, this app logs a warning at startup and carries on without touch support. Quit the other app and restart.</li>
           <li>Check that the faders you expect are actually visible; the mapping follows the current filter</li>
+        </ul>
+      `,
+      'levels-out': `
+        <h2>Levels to Lighting (OSC)</h2>
+        <p>The app can send every input's level to another app while the show runs, so lights can follow whoever is singing. In <strong>qlcconsole</strong> they arrive as <strong>Live inputs</strong>, and its <strong>Voices</strong> effect uses them.</p>
+
+        <h3>Setting It Up</h3>
+        <ol>
+          <li>In <strong>⚙️ Preferences</strong>, tick <strong>Send input levels to a lighting app (OSC)</strong>.</li>
+          <li>Give the IP address of the computer the lighting app runs on. <strong>127.0.0.1</strong> is this one.</li>
+          <li>Keep the port at <strong>53200</strong> unless the other app says otherwise. It is <strong>UDP port 53200</strong>.</li>
+          <li>In qlcconsole: <strong>Connections ▸ Show control &amp; sync ▸ Live inputs</strong>, turn on listening, pick the network, then <strong>Add All</strong>.</li>
+        </ol>
+
+        <h3>What Is Sent</h3>
+        <ul>
+          <li>One message for each input, 25 times a second: <code>/studiolive/line/5</code>, its level from 0 to 1 over the meters' 60 dB, and its name on the console</li>
+          <li>The level is the input meter's, before the fader. A channel that is <strong>muted</strong>, or whose fader is all the way down, is sent as 0, so talk backstage lights nobody</li>
+          <li>It stops while the mixer is disconnected and during a console backup, and the lighting app sees that</li>
+        </ul>
+
+        <h3>Good to Know</h3>
+        <ul>
+          <li>It is off until you turn it on, and the setting stays on this computer. It is not in the profile</li>
+          <li>It only sends to an address on your own network, because channel names are often people's names</li>
+          <li>Nothing comes back: the other app can't change the mix through it</li>
         </ul>
       `,
       'modes': `
@@ -5565,6 +5610,40 @@
     let faderSmoothingSpeed = 300; // Default smoothing speed in ms
     let midiFeedbackEnabled = true; // Default: enabled
 
+    /** What sending levels is doing now, in words. */
+    function showLevelStatus(status) {
+      const el = document.getElementById('send-levels-status');
+      const words = !status || !status.enabled ? '127.0.0.1 is this computer.'
+        : status.error ? `Not getting through: ${status.error}`
+        : status.sending ? `Sending to ${status.host}, port ${status.port}.`
+        : 'On. Nothing to send until the mixer is connected.';
+      el.textContent = words;
+      el.style.color = status && status.enabled && status.error ? '#ff9800' : '#888';
+    }
+
+    async function loadLevelTarget() {
+      const status = await ipcRenderer.invoke('get-level-target');
+      document.getElementById('send-levels').checked = status.enabled;
+      document.getElementById('send-levels-host').value = status.host;
+      document.getElementById('send-levels-port').value = status.port;
+      showLevelStatus(status);
+    }
+
+    /** False when the address can't be sent to: Preferences stays open and says so. */
+    async function saveLevelTarget() {
+      const enabled = document.getElementById('send-levels').checked;
+      const host = document.getElementById('send-levels-host').value.trim();
+      const port = parseInt(document.getElementById('send-levels-port').value, 10);
+      const status = await ipcRenderer.invoke('set-level-target', { enabled, host, port });
+      if (enabled && !status.enabled) {
+        const el = document.getElementById('send-levels-status');
+        el.textContent = `"${host}" is not an address on your own network, such as 192.168.1.20.`;
+        el.style.color = '#ff9800';
+        return false;
+      }
+      return true;
+    }
+
     function showPreferences() {
       const modal = document.getElementById('preferences-modal');
       const smoothingInput = document.getElementById('fader-smoothing');
@@ -5586,6 +5665,7 @@
 
       const startInRunCheckbox = document.getElementById('start-in-run-mode');
       startInRunCheckbox.checked = localStorage.getItem('startInRunMode') === 'true';
+      loadLevelTarget();
 
       modal.classList.add('show');
     }
@@ -5948,7 +6028,7 @@
       display.textContent = smoothingInput.value;
     }
 
-    function savePreferences() {
+    async function savePreferences() {
       const smoothingInput = document.getElementById('fader-smoothing');
       const midiFeedbackCheckbox = document.getElementById('midi-feedback-enabled');
       const startInRunCheckbox = document.getElementById('start-in-run-mode');
@@ -5963,7 +6043,7 @@
       // Send preference to main process
       ipcRenderer.invoke('set-midi-feedback-enabled', midiFeedbackEnabled);
 
-      hidePreferences();
+      if (await saveLevelTarget()) hidePreferences();
     }
 
     document.getElementById('level-visibility-select').addEventListener('change', async (e) => {

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Levels to lighting (OSC).** The app can send every input's level and name to another app 25 times a second, so lights can follow whoever is singing: qlcconsole takes them as live inputs. In Preferences, off until turned on, and kept on the computer rather than in the profile. The level is the input meter's over its 60 dB; a channel that is muted or has its fader down is sent as 0. It only sends to an address on your own network, in packets that are never cut up on the way, and takes nothing back. Tested on the wire against a strict reader with a made-up console; not yet with a real one.
+
 ## [1.10.0] - 2026-12-27
 
 ### Security

@@ -42,6 +42,8 @@ const INVOKE_CHANNELS = new Set([
   'get-channel-solo',
   'get-connected-midi-devices',
   'get-tuio-port',
+  'get-level-target',
+  'set-level-target',
   'get-control-surfaces',
   'set-control-surfaces-enabled',
   'set-surface-mode',

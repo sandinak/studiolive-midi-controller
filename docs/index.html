@@ -350,6 +350,7 @@
   <a href="#modes">Edit &amp; Run Mode</a>
   <a href="#mute-groups">Mute Groups</a>
   <a href="#touch">Touch Control (TUIO)</a>
+  <a href="#levels-out">Levels to Lighting (OSC)</a>
   <a href="#profiles">Profiles</a>
   <a href="#console">Console Backup</a>
 
@@ -873,6 +874,19 @@ npm install &amp;&amp; npm run build &amp;&amp; npm start</code></pre>
     </ul>
 
     <div class="note"><strong>Note</strong>Port 3333 is a common TUIO default. If another app already holds it, this app logs a warning at startup and runs without touch support — quit the other app and restart.</div>
+  </section>
+
+  <!-- ── Levels to lighting ────────────────────────────────────── -->
+  <section id="levels-out">
+    <h2>Levels to Lighting (OSC)</h2>
+    <p>The app can send every input's level to another app while the show runs, so lights can follow whoever is singing. In qlcconsole they arrive as <strong>Live inputs</strong>, and its <strong>Voices</strong> effect uses them.</p>
+    <ol>
+      <li>In <strong>⚙️ Preferences</strong>, tick <strong>Send input levels to a lighting app (OSC)</strong>.</li>
+      <li>Give the IP address of the computer the lighting app runs on. <strong>127.0.0.1</strong> is this one.</li>
+      <li>Keep the port at 53200 unless the other app says otherwise (<strong>UDP port 53200</strong>).</li>
+    </ol>
+    <p>One message for each input, 25 times a second: its level from 0 to 1 over the meters' 60 dB, and its name on the console. A muted channel, or one whose fader is all the way down, is sent as 0.</p>
+    <div class="note"><strong>Note</strong>It is off until you turn it on, it only sends to an address on your own network, and nothing comes back: the other app can't change the mix through it.</div>
   </section>
 
   <!-- ── Profiles ──────────────────────────────────────────────── -->
