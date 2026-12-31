@@ -123,6 +123,17 @@ describe('what a level is', () => {
   });
 });
 
+/* The same bytes are in qlcconsole's own test (LiveInputs_Test): change one,
+   change the other. */
+it('makes the packet qlcconsole reads', () => {
+  const packets = bundle([encodeLevel(1, sampleToLevel(16384), 'Elphaba'), encodeLevel(12, 0, 'Dr. Dillamond \u00e9')]);
+  expect(packets.map(p => p.toString('hex'))).toEqual([
+    '2362756e646c65000000000000000001000000242f73747564696f6c6976652f6c696e652f3100002c6673003f4c9ff2'
+    + '456c706861626100000000302f73747564696f6c6976652f6c696e652f3132002c6673000000000044722e2044696c6c'
+    + '616d6f6e6420c3a900000000',
+  ]);
+});
+
 describe('LevelSender on the wire', () => {
   let mixer: FakeMixer;
   let listener: Socket;
